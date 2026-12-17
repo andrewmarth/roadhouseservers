@@ -26,3 +26,23 @@ export function phoneToId(phoneNumber) {
 
 // Firebase SDK (pinned version, loaded from Google)
 export const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+
+// Everyone is signed out when a new show day starts (6 AM to 6 AM Arizona time, MST all year).
+// Goes by when THIS device signed in (the ID token's auth_time), not the account's last sign-in, which signing in on
+// another device moves to today. Checked when called, every 30 seconds and when the screen wakes.
+// Returns the check: it resolves false (and signs out) when the sign-in is from an earlier show day.
+const showDay = (ms = Date.now()) => new Date(ms - 13 * 3600e3).toISOString().slice(0, 10);
+export function signOutDaily(auth, signOut) {
+    const check = async () => {
+        const user = auth.currentUser;
+        if (!user) return true;
+        let authTime;
+        try { ({ authTime } = await user.getIdTokenResult()); } catch (err) { console.error(err); return true; } // offline: checked again later
+        if (showDay(Date.parse(authTime)) === showDay()) return true;
+        await signOut(auth);
+        return false;
+    };
+    setInterval(check, 30000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    return check;
+}

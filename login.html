@@ -233,14 +233,14 @@
             <span class="eyebrow">Servers</span>
 
             <!-- Step 1: phone number -->
-            <form class="step is-active" id="step-phone" novalidate>
+            <form class="step is-active" id="step-phone" novalidate autocomplete="off">
                 <h1>Sign In</h1>
                 <p class="lead">Enter your mobile number and we'll text you a sign-in code.</p>
 
                 <label class="field-label" for="phone">Mobile Number</label>
                 <div class="phone-field">
                     <span class="phone-prefix">+1</span>
-                    <input class="text-input" id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(480) 555-0123" enterkeyhint="send" required>
+                    <input class="text-input" id="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(480) 555-0123" enterkeyhint="send" required>
                 </div>
                 <p class="message" id="phone-message" role="alert"></p>
 
@@ -258,7 +258,7 @@
             </form>
 
             <!-- Step 2: texted code -->
-            <form class="step" id="step-code" novalidate>
+            <form class="step" id="step-code" novalidate autocomplete="off">
                 <h1>Enter Your Code</h1>
                 <p class="lead" id="code-lead">We texted a 6-digit code to your phone.</p>
 
@@ -279,14 +279,14 @@
             </form>
 
             <!-- Step 3: new here: their name -->
-            <form class="step" id="step-name" novalidate>
+            <form class="step" id="step-name" novalidate autocomplete="off">
                 <h1>Welcome!</h1>
                 <p class="lead">You’re new here. What’s your name?</p>
 
                 <label class="field-label" for="first-name">First Name</label>
-                <div class="phone-field"><input class="text-input name-input" id="first-name" type="text" autocomplete="given-name" autocapitalize="words" maxlength="50" enterkeyhint="next" required></div>
+                <div class="phone-field"><input class="text-input name-input" id="first-name" type="text" autocomplete="off" autocapitalize="words" maxlength="50" enterkeyhint="next" required></div>
                 <label class="field-label name-gap" for="last-name">Last Name</label>
-                <div class="phone-field"><input class="text-input name-input" id="last-name" type="text" autocomplete="family-name" autocapitalize="words" maxlength="50" enterkeyhint="done" required></div>
+                <div class="phone-field"><input class="text-input name-input" id="last-name" type="text" autocomplete="off" autocapitalize="words" maxlength="50" enterkeyhint="done" required></div>
                 <p class="message" id="name-message" role="alert"></p>
 
                 <button type="submit" class="btn" id="name-btn">

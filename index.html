@@ -108,10 +108,7 @@
     </main>
 
     <script type="module">
-        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK } from '/firebase-config.js';
-
-        // A show day runs from 6 AM to 6 AM Arizona time (MST all year); everyone is signed out when a new one starts
-        const showDay = (ms = Date.now()) => new Date(ms - 7 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily } from '/firebase-config.js';
 
         if (!isConfigured) {
             location.replace('/login');
@@ -119,11 +116,12 @@
             const { initializeApp } = await import(`${FIREBASE_SDK}/firebase-app.js`);
             const { getAuth, onAuthStateChanged, signOut } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
             const auth = getAuth(initializeApp(firebaseConfig));
+            const signedInToday = signOutDaily(auth, signOut);
 
             onAuthStateChanged(auth, async user => {
                 if (!user) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
-                // Signed in before today's 6 AM: signed out (which comes back here with no user)
-                if (showDay(Date.parse(user.metadata.lastSignInTime)) !== showDay()) { signOut(auth); return; }
+                // Signed in on this device before today's 6 AM: signed out (which comes back here with no user)
+                if (!(await signedInToday())) return;
                 try {
                     const json = await fetch(API_URL, {
                         method: 'POST',

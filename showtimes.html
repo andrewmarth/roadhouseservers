@@ -145,7 +145,7 @@
     </main>
 
     <script type="module">
-        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK } from '/firebase-config.js';
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily } from '/firebase-config.js';
 
         // --- Time: everything is Arizona time (MST all year, UTC-7). A day runs from 6 AM to 6 AM, when everyone is
         // signed out. ---
@@ -255,7 +255,7 @@
             } else {
                 const d = e.draft;
                 if (e.kind === 'lastCall') {
-                    body = timeHtml(k, 'time', 'Last Call', d.time) + '<p class="rh-hint">Showings that end after it drop at last call. Leave it blank if there’s none.</p>';
+                    body = timeHtml(k, 'time', 'Last Call', d.time) + '<p class="rh-hint">Showings that end more than 30 minutes after it drop at last call. Leave it blank if there’s none.</p>';
                 } else {
                     body = '<div class="field"><label for="rh-aud-' + k + '">Auditorium</label>'
                         + '<input id="rh-aud-' + k + '" class="rh-aud" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1–14" value="' + escapeHtml(d.aud) + '">'
@@ -458,12 +458,13 @@
             const { initializeApp } = await import(`${FIREBASE_SDK}/firebase-app.js`);
             const { getAuth, onAuthStateChanged, signOut } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
             const auth = getAuth(initializeApp(firebaseConfig));
+            const signedInToday = signOutDaily(auth, signOut);
             signOutNow = () => signOut(auth);
 
             onAuthStateChanged(auth, async user => {
                 if (!user) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
-                // Signed in before today's 6 AM: signed out (which comes back here with no user)
-                if (showDay(Date.parse(user.metadata.lastSignInTime)) !== showDay()) { signOut(auth); return; }
+                // Signed in on this device before today's 6 AM: signed out (which comes back here with no user)
+                if (!(await signedInToday())) return;
                 currentUser = user;
                 try {
                     const json = await api({ action: 'roadhouseSchedule', day });
