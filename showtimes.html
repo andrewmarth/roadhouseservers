@@ -84,8 +84,6 @@
         .rh-ampm button { min-width: 46px; min-height: 42px; padding: 0 10px; border: none; border-radius: 999px; background: none; color: var(--muted); font-family: 'Oswald', sans-serif; font-size: 1rem; cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease; }
         .rh-ampm button[aria-pressed="true"] { background: var(--red); color: #fff; }
         .rh-hint { margin: -4px 0 8px 4px; font-size: 0.85rem; color: var(--muted); }
-        .rh-check { display: flex; align-items: center; gap: 10px; font-weight: bold; cursor: pointer; }
-        .rh-check input { flex: 0 0 auto; width: 22px; height: 22px; accent-color: var(--red); }
 
 
         .rh-sum { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; }
@@ -138,7 +136,7 @@
                     <h2>Showtimes</h2>
                 </div>
             </div>
-            <p class="now-line">Every showing for the day, and last call. Server leads assign the rows on the Lead Dashboard.</p>
+            <p class="now-line">Every showing for the day, and last call. The latest showing in each auditorium is its last of the night. Server leads assign the rows on the Lead Dashboard.</p>
             <div class="day-pick"><label for="day">Day</label><select id="day" disabled><option>Today</option></select></div>
             <div id="schedule"></div>
         </section>
@@ -216,7 +214,7 @@
         const clockOf = t => clock(moment(day, timeOf(t)));
         // (how many servers have rows in it: for the summary)
         const formOf = s => ({ aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length });
-        const itemOf = (e, d) => ({ id: e.id, auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end), last: d.last });
+        const itemOf = (e, d) => ({ id: e.id, auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) });
         const changed = e => e.editing && JSON.stringify({ ...e.draft, servers: 0 }) !== JSON.stringify({ ...(e.saved || blankDraft(e.kind)), servers: 0 });
 
         // --- Drawing ---
@@ -261,7 +259,6 @@
                         + '<input id="rh-aud-' + k + '" class="rh-aud" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1–14" value="' + escapeHtml(d.aud) + '">'
                         + '<p class="rh-error rh-aud-error" role="alert"></p></div>'
                         + timeHtml(k, 'start', 'Start Time', d.start) + timeHtml(k, 'end', 'End Time', d.end)
-                        + '<label class="rh-check"><input type="checkbox" class="rh-last"' + (d.last ? ' checked' : '') + '>This is the last showing of the night</label>'
                         + (e.saved && d.servers ? '<p class="rh-hint">A new auditorium keeps each server’s rows that it has too.</p>' : '');
                 }
                 body += '<p class="rh-error" data-entry-error role="alert"></p>'
@@ -330,7 +327,6 @@
             const t = ev.target.closest('[data-time]');
             if (t && ev.target.matches('.rh-h')) e.draft[t.dataset.time].h = ev.target.value;
             if (t && ev.target.matches('.rh-m')) e.draft[t.dataset.time].m = ev.target.value;
-            if (ev.target.matches('.rh-last')) e.draft.last = ev.target.checked;
         });
         listEl.addEventListener('click', ev => {
             const add = ev.target.closest('[data-add-entry]');

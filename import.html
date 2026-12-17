@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Import Showtimes | Roadhouse Servers</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#000000">
+    <!-- Installable app: manifest, icons, iPhone home-screen settings and the service worker -->
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Roadhouse">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});</script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&family=Roboto+Slab:wght@400;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/site.css">
+    <style>
+        .now-line { margin-bottom: 18px; font-size: 0.92rem; color: var(--muted); }
+        .lead-message { color: var(--muted); }
+        .lead-message a { color: var(--gold); }
+        .im-card { display: grid; gap: 14px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+        .im-card-title { font-family: 'Oswald', sans-serif; font-size: 1rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); }
+        .im-hint { margin: -6px 0 0; font-size: 0.85rem; color: var(--muted); }
+        .im-error { font-size: 0.85rem; font-weight: bold; color: #ff5a5d; }
+        .im-error:empty { display: none; }
+        /* A minutes field with its Save button */
+        .im-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+        .im-row:first-of-type { padding-top: 0; border-top: none; }
+        .im-row-text { flex: 1 1 200px; min-width: 0; }
+        .im-row-title { font-weight: bold; }
+        .im-row-sub { font-size: 0.85rem; color: var(--muted); }
+        .im-minutes { display: flex; align-items: center; gap: 8px; }
+        .im-minutes input {
+            width: 86px; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg);
+            font-family: inherit; font-size: 1.05rem; color: var(--text); text-align: center;
+        }
+        .im-minutes input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(199, 144, 72, 0.3); }
+        .im-minutes span { color: var(--muted); }
+        .im-row .btn { min-height: 42px; padding: 6px 16px; }
+        .im-row .btn[hidden] { display: none; }
+        #pull { width: 100%; margin-bottom: 18px; }
+        /* Each showing from the website */
+        /* A section per auditorium, like the Showtime Dashboard */
+        .im-section { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
+        .im-section:first-child { margin-top: 6px; }
+        .im-section-title { padding: 0 2px 8px; border-bottom: 1px solid var(--line); font-size: 1.35rem; color: var(--text); }
+        .im-show { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+        .im-show-text { flex: 1 1 220px; min-width: 0; }
+        .im-show-time { font-family: 'Oswald', sans-serif; font-size: 1.3rem; text-transform: uppercase; }
+        .im-show-title { font-weight: bold; }
+        .im-show-sub { font-size: 0.85rem; color: var(--muted); }
+        .im-show .btn { min-height: 44px; padding: 8px 18px; }
+        .im-show .btn:disabled { cursor: not-allowed; }
+        .im-show.is-added { border-color: var(--gold); }
+        @media (max-width: 600px) { .im-show .btn { width: 100%; } }
+    </style>
+</head>
+<body class="is-checking">
+    <div class="page-loader" role="status">
+        <span class="loader-badge" aria-hidden="true"><svg class="loader-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg></span>
+        <span class="sr-only">Loading</span>
+        <span class="page-loader-text" aria-hidden="true">Popping the popcorn...</span>
+        <span class="loader-bar" aria-hidden="true"></span>
+    </div>
+    <script src="/loader.js"></script>
+
+    <header>
+        <div class="top-bar">
+            <a href="/" aria-label="Home"><img src="/icons/logo-white.png" alt="RoadHouse Cinemas" width="1077" height="439"></a>
+            <div class="top-actions">
+            <a href="/" class="sign-out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                Back
+            </a>
+            <button type="button" class="sign-out" id="sign-out">
+                Sign Out
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+            </button>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="main-card">
+            <div class="card-head">
+                <div>
+                    <span class="card-eyebrow">Manager</span>
+                    <h2>Import Showtimes</h2>
+                </div>
+            </div>
+            <p class="now-line">Today’s showings that haven’t started yet, from roadhousecinemas.com. Each one can be added to the Showtime Dashboard once its movie has a length.</p>
+
+            <section class="im-card" aria-labelledby="lengths-title">
+                <h3 class="im-card-title" id="lengths-title">Movie Lengths</h3>
+                <p class="im-hint">From the listed start time to the end of the movie. Each movie uses its runtime from the website (it counts the 15 minutes of trailers) unless it’s changed here.</p>
+                <div id="lengths"><p class="lead-message">Loading…</p></div>
+            </section>
+
+            <button type="button" class="btn" id="pull"><span class="btn-spinner" aria-hidden="true"></span>Pull Today’s Showtimes</button>
+            <p class="im-error" id="pull-error" role="alert"></p>
+            <div class="im-shows" id="shows"></div>
+        </section>
+    </main>
+
+    <script type="module">
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily } from '/firebase-config.js';
+
+        // Arizona time (MST all year, UTC-7); a show day runs from 6 AM to 6 AM
+        const AZ_OFFSET = 7 * 3600e3;
+        const MIN = 60000;
+        function moment(day, hhmm) {
+            const [h, m] = String(hhmm).split(':').map(Number);
+            return Date.parse(day + 'T00:00:00Z') + AZ_OFFSET + (h * 60 + m) * MIN + (h < 6 ? 864e5 : 0);
+        }
+        const clock = ms => new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/Phoenix', hour: 'numeric', minute: '2-digit' });
+        const hhmmOf = ms => new Date(ms - AZ_OFFSET).toISOString().slice(11, 16);
+        const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const ERRORS = {
+            after_midnight: 'After midnight the website already shows tomorrow. Pull again after 6 AM.',
+            website_unavailable: 'The theater’s website didn’t answer. Please try again.',
+            invalid_minutes: 'Please enter whole minutes, from 30 to 400.',
+            invalid_shows: 'The day already has 40 showings and restroom checks.',
+            end_before_start: 'The end time has to be after the start time.',
+            not_allowed: 'Only managers can import showtimes.',
+        };
+        const errorText = json => ERRORS[json && json.error] || 'Something went wrong. Please try again.';
+
+        const lengthsEl = document.getElementById('lengths');
+        const showsEl = document.getElementById('shows');
+        const pullBtn = document.getElementById('pull');
+        const pullError = document.getElementById('pull-error');
+        let currentUser = null;
+        let lengths = {};        // { TITLE: minutes } set by hand
+        let pulled = null;       // the last pull: { day, movies: [{ title, runtime }], showings: [{ title, start, auditorium }] }
+        let added = new Set();   // "auditorium@start" already on today's Showtime Dashboard
+
+        async function api(payload) {
+            return fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ idToken: await currentUser.getIdToken(), ...payload }),
+            }).then(r => r.json());
+        }
+
+        // A movie's length: set by hand, or its runtime from the website (null when it has neither)
+        const autoLength = m => m.runtime || null;
+        const lengthOf = title => {
+            if (lengths[title]) return lengths[title];
+            const m = pulled && pulled.movies.find(x => x.title === title);
+            return m ? autoLength(m) : null;
+        };
+        const minutesHtml = (value, label) => '<label class="im-minutes"><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="' + escapeHtml(label) + '" value="' + (value === null ? '' : value) + '"><span>min</span></label>';
+        const rowHtml = (key, title, sub, value) => '<div class="im-row" data-key="' + escapeHtml(key) + '" data-value="' + (value === null ? '' : value) + '">'
+            + '<div class="im-row-text"><div class="im-row-title">' + escapeHtml(title) + '</div>' + (sub ? '<div class="im-row-sub">' + escapeHtml(sub) + '</div>' : '') + '</div>'
+            + minutesHtml(value, title) + '<button type="button" class="btn btn-secondary" data-save hidden><span class="btn-spinner" aria-hidden="true"></span>Save</button>'
+            + '<p class="im-error" role="alert" style="flex-basis: 100%"></p></div>';
+
+        function drawLengths() {
+            let html = '';
+            if (pulled) html = pulled.movies.map(m => rowHtml(m.title, m.title,
+                (m.runtime ? 'Runtime ' + m.runtime + ' min' : 'No runtime on the website') + (lengths[m.title] ? ' · set by hand' : ''), lengthOf(m.title))).join('');
+            if (!html) html = '<p class="im-hint" style="margin: 0">Each movie playing today shows here after you pull the showtimes.</p>';
+            lengthsEl.innerHTML = html;
+        }
+        function drawShows() {
+            if (!pulled) { showsEl.innerHTML = ''; return; }
+            if (!pulled.showings.length) { showsEl.innerHTML = '<p class="lead-message">No showings left today on the website.</p>'; return; }
+            const card = (s, i) => {
+                const len = lengthOf(s.title);
+                const isAdded = s.auditorium && added.has(s.auditorium + '@' + s.start);
+                const start = moment(pulled.day, s.start);
+                const why = isAdded ? '' : !s.auditorium ? 'The website didn’t say which auditorium. Pull again to retry.' : !len ? 'Set this movie’s length above first.' : '';
+                return '<div class="im-show' + (isAdded ? ' is-added' : '') + '"><div class="im-show-text">'
+                    + '<div class="im-show-time">' + clock(start) + (len ? ' – ' + clock(start + len * MIN) : '') + '</div>'
+                    + '<div class="im-show-title">' + escapeHtml(s.title) + '</div>'
+                    + (why ? '<div class="im-show-sub">' + why + '</div>' : '')
+                    + '<p class="im-error" role="alert"></p></div>'
+                    + '<button type="button" class="btn" data-add="' + i + '"' + (isAdded || why ? ' disabled' : '') + '><span class="btn-spinner" aria-hidden="true"></span>'
+                    + (isAdded ? 'Added' : 'Add to Showtime Dashboard') + '</button></div>';
+            };
+            // (the showings come sorted by auditorium, unknown last, then start time)
+            const auds = [...new Set(pulled.showings.map(s => s.auditorium))];
+            showsEl.innerHTML = auds.map(a => '<section class="im-section"><h3 class="im-section-title">' + (a ? 'Auditorium ' + a : 'Auditorium Unknown') + '</h3>'
+                + pulled.showings.map((s, i) => (s.auditorium === a ? card(s, i) : '')).join('') + '</section>').join('');
+        }
+        const keepSchedule = json => { added = new Set((json.shows || []).filter(s => s.kind === 'show').map(s => s.auditorium + '@' + s.start)); };
+
+        // Lengths: Save shows once the minutes change; a movie saved at its website runtime goes back to following it
+        lengthsEl.addEventListener('input', ev => {
+            const row = ev.target.closest('.im-row');
+            if (row) row.querySelector('[data-save]').hidden = ev.target.value.trim() === row.dataset.value;
+        });
+        lengthsEl.addEventListener('click', async ev => {
+            const btn = ev.target.closest('[data-save]');
+            if (!btn) return;
+            const row = btn.closest('.im-row');
+            const raw = row.querySelector('input').value.trim();
+            const minutes = raw === '' ? null : /^\d{1,3}$/.test(raw) ? Number(raw) : NaN;
+            const errEl = row.querySelector('.im-error');
+            if (Number.isNaN(minutes)) { errEl.textContent = ERRORS.invalid_minutes; return; }
+            const key = row.dataset.key;
+            const m = key && pulled.movies.find(x => x.title === key);
+            const payload = { title: key, minutes: minutes === autoLength(m) ? null : minutes };
+            btn.disabled = true; btn.classList.add('is-loading'); errEl.textContent = '';
+            try {
+                const json = await api({ action: 'saveRoadhouseMovieLength', ...payload });
+                if (!json.ok) throw json;
+                lengths = json.lengths;
+                drawLengths(); drawShows();
+            } catch (err) {
+                console.error(err);
+                errEl.textContent = errorText(err);
+                btn.disabled = false; btn.classList.remove('is-loading');
+            }
+        });
+
+        pullBtn.addEventListener('click', async () => {
+            pullBtn.disabled = true; pullBtn.classList.add('is-loading'); pullError.textContent = '';
+            showsEl.innerHTML = '<p class="lead-message">Reading the website. This can take a little while…</p>';
+            try {
+                const [json, schedule] = await Promise.all([api({ action: 'roadhouseWebsiteShowtimes' }), api({ action: 'roadhouseSchedule' })]);
+                if (!json.ok) throw json;
+                if (schedule.ok) keepSchedule(schedule);
+                pulled = json; lengths = json.lengths;
+                drawLengths(); drawShows();
+            } catch (err) {
+                console.error(err);
+                pullError.textContent = errorText(err);
+                drawShows();
+            }
+            pullBtn.disabled = false; pullBtn.classList.remove('is-loading');
+        });
+
+        showsEl.addEventListener('click', async ev => {
+            const btn = ev.target.closest('[data-add]');
+            if (!btn || btn.disabled) return;
+            const s = pulled.showings[Number(btn.dataset.add)];
+            const errEl = btn.closest('.im-show').querySelector('.im-error');
+            btn.disabled = true; btn.classList.add('is-loading'); errEl.textContent = '';
+            try {
+                const end = hhmmOf(moment(pulled.day, s.start) + lengthOf(s.title) * MIN);
+                const json = await api({ action: 'saveRoadhouseShowtime', day: pulled.day, item: { auditorium: s.auditorium, start: s.start, end } });
+                if (!json.ok) throw json;
+                keepSchedule(json);
+                drawShows();
+            } catch (err) {
+                console.error(err);
+                errEl.textContent = errorText(err);
+                btn.disabled = false; btn.classList.remove('is-loading');
+            }
+        });
+
+        if (!isConfigured) {
+            location.replace('/login');
+        } else {
+            const { initializeApp } = await import(`${FIREBASE_SDK}/firebase-app.js`);
+            const { getAuth, onAuthStateChanged, signOut } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
+            const auth = getAuth(initializeApp(firebaseConfig));
+            const signedInToday = signOutDaily(auth, signOut);
+
+            onAuthStateChanged(auth, async user => {
+                if (!user) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
+                // Signed in on this device before today's 6 AM: signed out (which comes back here with no user)
+                if (!(await signedInToday())) return;
+                currentUser = user;
+                try {
+                    const json = await api({ action: 'roadhouseMovieLengths' });
+                    if (json.ok) { lengths = json.lengths; drawLengths(); }
+                    else if (json.error === 'not_found') { location.replace('/login'); return; }
+                    else if (json.error === 'not_allowed') { document.querySelector('.main-card').innerHTML = '<p class="lead-message">This page is only for managers. <a href="/">Back home</a></p>'; }
+                    else throw json;
+                } catch (err) {
+                    console.error(err);
+                    lengthsEl.innerHTML = '<p class="lead-message">We couldn’t load the movie lengths. Please refresh to try again.</p>';
+                }
+                document.body.classList.remove('is-checking');
+            });
+
+            const signOutBtn = document.getElementById('sign-out');
+            signOutBtn.addEventListener('click', async () => {
+                signOutBtn.disabled = true;
+                await signOut(auth);
+            });
+        }
+    </script>
+</body>
+</html>
