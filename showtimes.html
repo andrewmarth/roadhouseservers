@@ -108,24 +108,46 @@
         .mv-card[open] > summary svg { transform: rotate(180deg); }
         .mv-body { display: grid; gap: 12px; padding: 0 16px 16px; }
         .mv-hint { margin: -4px 0 0; font-size: 0.85rem; color: var(--muted); }
-        .mv-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-        .mv-row-text { flex: 1 1 200px; min-width: 0; align-self: center; }
-        .mv-row-title { font-weight: bold; }
-        .mv-row-sub { font-size: 0.85rem; color: var(--muted); }
-        .mv-row input.mv-name { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-family: inherit; font-size: 1rem; color: var(--text); }
-        .mv-num { display: grid; gap: 4px; }
-        .mv-num > span { font-size: 0.8rem; color: var(--muted); }
-        .mv-num > div { display: flex; align-items: center; gap: 6px; }
-        .mv-num input, .mv-row input.mv-name:focus { outline: none; }
-        .mv-num input { width: 74px; min-height: 46px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-family: inherit; font-size: 1.05rem; color: var(--text); text-align: center; }
-        .mv-num input:focus, .mv-row input.mv-name:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(199, 144, 72, 0.3); }
-        .mv-num small { color: var(--muted); }
-        .mv-row .btn { min-height: 46px; padding: 6px 16px; }
-        .mv-row .btn[hidden] { display: none; }
-        .mv-row .rh-error { flex-basis: 100%; margin: 0; }
+        /* A movie: its name, length and early out on one line, then Edit */
+        .mv-list { display: grid; }
+        .mv-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+        .mv-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; }
+        .mv-row-values { flex: 0 0 auto; white-space: nowrap; font-size: 0.85rem; color: var(--muted); }
+        .mv-row-values b { color: var(--text); }
+        .mv-row .rh-edit { flex: 0 0 auto; }
+        .mv-add { margin-top: 4px; }
+        /* The movie's pop-up (near the top on phones, clear of the keyboard) */
+        .mv-dialog { margin: auto; width: calc(100% - 40px); max-width: 420px; padding: 24px 24px 20px; border: 1px solid var(--line); border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); background: var(--panel); color: var(--text); }
+        .mv-dialog::backdrop { background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+        .mv-dialog[open] { animation: mvIn 0.3s ease; }
+        @keyframes mvIn { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+        .mv-dialog h2 { font-size: 1.6rem; line-height: 1.15; margin-bottom: 6px; overflow-wrap: anywhere; }
+        .mv-dialog .mv-sub { margin-bottom: 18px; font-size: 0.9rem; color: var(--muted); }
+        .mv-fields { display: grid; gap: 14px; margin-bottom: 16px; }
+        .mv-field { display: grid; gap: 6px; }
+        .mv-field[hidden] { display: none; }
+        .mv-field > span { font-size: 0.9rem; font-weight: bold; }
+        .mv-field small { font-size: 0.82rem; color: var(--muted); }
+        .mv-field input { width: 100%; min-height: 50px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg);
+            font-family: inherit; font-size: 1.05rem; color: var(--text); }
+        .mv-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(199, 144, 72, 0.3); }
+        .mv-field input[inputmode="numeric"] { max-width: 140px; }
+        .mv-dialog .rh-error { margin: 0 0 14px; }
+        .mv-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .mv-actions .btn { min-height: 46px; padding: 8px 20px; }
         @media (max-width: 600px) {
-            .mv-row .btn { width: 100%; }
+            .mv-dialog { margin: 16px auto auto; width: calc(100% - 24px); padding: 20px 18px 18px; }
+            .mv-actions { flex-direction: column-reverse; }
+            .mv-actions .btn { width: 100%; }
+            /* (the pencil alone, so the name gets the room) */
+            .mv-row .rh-edit { justify-content: center; width: 38px; min-height: 38px; padding: 0; font-size: 0; letter-spacing: 0; }
+            .mv-row .rh-edit svg { width: 16px; height: 16px; }
+            .mv-row { gap: 8px; }
+            .mv-row-title { font-size: 0.95rem; }
+            .mv-row-values { font-size: 0.8rem; }
         }
+        @media (prefers-reduced-motion: reduce) { .mv-dialog[open] { animation: none; } }
         @media (max-width: 600px) {
             .rh-entry { padding: 14px 12px; }
             .rh-entry-actions { flex-direction: column-reverse; }
@@ -158,6 +180,24 @@
         </div>
     </header>
 
+    <!-- A movie's length and early out (or a new movie) -->
+    <dialog class="mv-dialog" id="movie-dialog" aria-labelledby="movie-dialog-title">
+        <form method="dialog" id="movie-form" autocomplete="off" novalidate>
+            <h2 id="movie-dialog-title">Movie</h2>
+            <p class="mv-sub" id="movie-dialog-sub"></p>
+            <div class="mv-fields">
+                <label class="mv-field" id="movie-name-field"><span>Movie name</span><input id="movie-name" type="text" maxlength="150" autocomplete="off"></label>
+                <label class="mv-field"><span>Length (minutes)</span><input id="movie-length" type="text" inputmode="numeric" maxlength="3" autocomplete="off"><small>From the listed start to the end of the movie</small></label>
+                <label class="mv-field"><span>Gets out early (minutes)</span><input id="movie-early" type="text" inputmode="numeric" maxlength="2" autocomplete="off"><small>The Drop moves up by this much; the Pick Up doesn’t</small></label>
+            </div>
+            <p class="rh-error" id="movie-error" role="alert"></p>
+            <div class="mv-actions">
+                <button type="button" class="btn btn-secondary" id="movie-cancel">Cancel</button>
+                <button type="submit" class="btn" id="movie-save"><span class="btn-spinner" aria-hidden="true"></span>Save</button>
+            </div>
+        </form>
+    </dialog>
+
     <main>
         <section class="main-card">
             <div class="card-head">
@@ -170,7 +210,7 @@
             <details class="mv-card" id="movies-card">
                 <summary><span id="movies-title">Movies</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
                 <div class="mv-body">
-                    <p class="mv-hint">Length: from the listed start to the end of the movie (the website’s runtime counts the 15 minutes of trailers). Gets out early: how much sooner the movie lets out than that; the Drop moves up by it, the Pick Up doesn’t.</p>
+                    <p class="mv-hint">Each movie’s length (from the listed start to the end; the website’s runtime counts the 15 minutes of trailers) and how many minutes early it gets out.</p>
                     <div id="movies"><p class="lead-message">Loading…</p></div>
                 </div>
             </details>
@@ -263,48 +303,59 @@
 
         // --- The movie list ---
         const moviesEl = document.getElementById('movies');
-        const numHtml = (cls, label, value, unit) => '<label class="mv-num"><span>' + label + '</span><div><input class="' + cls + '" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="' + value + '"><small>' + unit + '</small></div></label>';
-        const saveBtn = hidden => '<button type="button" class="btn btn-secondary" data-movie-save' + (hidden ? ' hidden' : '') + '><span class="btn-spinner" aria-hidden="true"></span>Save</button>';
         function drawMovies() {
             document.getElementById('movies-title').textContent = 'Movies (' + movies.length + ')';
-            moviesEl.innerHTML = movies.map(m => '<div class="mv-row" data-title="' + escapeHtml(m.title) + '" data-value="' + m.length + '/' + m.early + '">'
-                + '<div class="mv-row-text"><div class="mv-row-title">' + escapeHtml(m.title) + '</div><div class="mv-row-sub">' + (m.runtime ? 'Website runtime ' + m.runtime + ' min' : 'Added by hand') + '</div></div>'
-                + numHtml('mv-length', 'Length', m.length, 'min') + numHtml('mv-early', 'Gets out early', m.early, 'min') + saveBtn(true)
-                + '<p class="rh-error" role="alert"></p></div>').join('')
-                + '<div class="mv-row" data-new><div class="mv-row-text"><label class="mv-num"><span>Add a movie</span><input class="mv-name" type="text" maxlength="150" autocomplete="off" placeholder="Movie name"></label></div>'
-                + numHtml('mv-length', 'Length', '', 'min') + numHtml('mv-early', 'Gets out early', '0', 'min') + saveBtn(false).replace('>Save<', '>Add Movie<')
-                + '<p class="rh-error" role="alert"></p></div>';
+            moviesEl.innerHTML = '<div class="mv-list">' + movies.map((m, i) => '<div class="mv-row"><span class="mv-row-title">' + escapeHtml(m.title) + '</span>'
+                + '<span class="mv-row-values"><b>' + m.length + '</b> min · <b>' + m.early + '</b> early</span>'
+                + '<button type="button" class="rh-edit" data-movie="' + i + '" aria-label="Edit ' + escapeHtml(m.title) + '">' + EDIT + 'Edit</button></div>').join('') + '</div>'
+                + '<button type="button" class="rh-add mv-add" data-movie="new">' + PLUS + 'Add a Movie</button>';
         }
-        const movieValue = row => row.querySelector('.mv-length').value.trim() + '/' + row.querySelector('.mv-early').value.trim();
-        moviesEl.addEventListener('input', ev => {
-            const row = ev.target.closest('.mv-row');
-            if (!row || row.hasAttribute('data-new')) return;
-            row.querySelector('[data-movie-save]').hidden = movieValue(row) === row.dataset.value;
-        });
-        moviesEl.addEventListener('click', async ev => {
-            const btn = ev.target.closest('[data-movie-save]');
+        // The pop-up: one movie's values (editing: the movie; null: a new one)
+        const movieDialog = document.getElementById('movie-dialog');
+        const movieForm = document.getElementById('movie-form');
+        const movieError = document.getElementById('movie-error');
+        const movieSave = document.getElementById('movie-save');
+        let editing = null;
+        moviesEl.addEventListener('click', ev => {
+            const btn = ev.target.closest('[data-movie]');
             if (!btn) return;
-            const row = btn.closest('.mv-row');
-            const errEl = row.querySelector('.rh-error');
-            const num = (cls, blank) => { const v = row.querySelector(cls).value.trim(); return v === '' ? blank : /^\d{1,3}$/.test(v) ? Number(v) : NaN; };
-            const title = row.hasAttribute('data-new') ? row.querySelector('.mv-name').value.trim() : row.dataset.title;
-            const length = num('.mv-length', NaN), early = num('.mv-early', 0);
-            errEl.textContent = '';
-            if (!title) { errEl.textContent = ERRORS.invalid_title; return; }
-            if (Number.isNaN(length)) { errEl.textContent = ERRORS.invalid_minutes; return; }
-            if (Number.isNaN(early)) { errEl.textContent = ERRORS.invalid_early; return; }
-            btn.disabled = true; btn.classList.add('is-loading');
+            editing = btn.dataset.movie === 'new' ? null : movies[Number(btn.dataset.movie)];
+            document.getElementById('movie-dialog-title').textContent = editing ? editing.title : 'Add a Movie';
+            document.getElementById('movie-dialog-sub').textContent = editing ? (editing.runtime ? 'Website runtime ' + editing.runtime + ' minutes' : 'Added by hand') : 'For a showing that isn’t on the website.';
+            document.getElementById('movie-name-field').hidden = !!editing;
+            document.getElementById('movie-name').value = '';
+            document.getElementById('movie-length').value = editing ? editing.length : '';
+            document.getElementById('movie-early').value = editing ? editing.early : '0';
+            movieError.textContent = '';
+            movieSave.disabled = false; movieSave.classList.remove('is-loading');
+            movieDialog.showModal();
+            (editing ? document.getElementById('movie-length') : document.getElementById('movie-name')).focus();
+        });
+        document.getElementById('movie-cancel').addEventListener('click', () => movieDialog.close());
+        // (a tap on the dimmed background closes it too)
+        movieDialog.addEventListener('click', ev => { if (ev.target === movieDialog) movieDialog.close(); });
+        movieForm.addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const num = (id, blank) => { const v = document.getElementById(id).value.trim(); return v === '' ? blank : /^\d{1,3}$/.test(v) ? Number(v) : NaN; };
+            const title = editing ? editing.title : document.getElementById('movie-name').value.trim();
+            const length = num('movie-length', NaN), early = num('movie-early', 0);
+            movieError.textContent = '';
+            if (!title) { movieError.textContent = ERRORS.invalid_title; return; }
+            if (Number.isNaN(length)) { movieError.textContent = ERRORS.invalid_minutes; return; }
+            if (Number.isNaN(early)) { movieError.textContent = ERRORS.invalid_early; return; }
+            movieSave.disabled = true; movieSave.classList.add('is-loading');
             try {
                 const json = await api({ action: 'saveRoadhouseMovie', title, length, early });
                 if (!json.ok) throw json;
                 movies = json.movies;
                 drawMovies();
+                movieDialog.close();
                 // (the showings of it end or drop differently now)
                 if (!entries.some(changed)) await refresh(); else draw();
             } catch (err) {
                 console.error(err);
-                errEl.textContent = errorText(err);
-                btn.disabled = false; btn.classList.remove('is-loading');
+                movieError.textContent = errorText(err);
+                movieSave.disabled = false; movieSave.classList.remove('is-loading');
             }
         });
 
