@@ -258,7 +258,7 @@
             invalid_server: 'Please pick each server from the list (someone may have lost the Server role).',
             server_twice: 'Each server can be added to a showing only once.',
             row_taken: 'A row can go to only one server.',
-            invalid_last_call: 'Please pick the whole last call time, or leave it blank.',
+            invalid_last_call: 'Please pick the whole last call time.',
             not_found: 'Another lead changed this. Refresh the page.',
             invalid_day: 'That day can’t be changed anymore. Pick another day.',
             not_allowed: 'Only managers can change the showtimes.',
@@ -288,7 +288,10 @@
 
         // --- The form's values ---
         const blankTime = () => ({ h: '', m: '', ap: 'PM' });
-        const blankDraft = kind => (kind === 'show' ? { movie: '', aud: '', start: blankTime(), end: blankTime(), last: false } : { time: blankTime() });
+        const blankDraft = kind => (kind === 'show' ? { movie: '', aud: '', start: blankTime(), end: blankTime(), last: false } : { mode: '30', time: blankTime() });
+        // Last call: 30 minutes or 1 hour after the day's latest start (the API works it out as showings change), or typed in
+        const LAST_CALL_MODES = { 30: '30 minutes after the latest start', 60: '1 hour after the latest start', manual: 'Manual entry' };
+        let lastCallShown = '';   // the day's last call as the API worked it out ("HH:MM"; blank: none yet)
         const copy = v => JSON.parse(JSON.stringify(v));
         const audOf = v => (/^\d{1,2}$/.test(String(v)) && ROWS[Number(v)] ? Number(v) : 0);
         // "HH:MM" (24-hour) from the picker, or null until hour, minute and AM/PM are all picked
@@ -386,7 +389,8 @@
                     + '<button type="button" class="btn" data-remove-yes><span class="btn-spinner" aria-hidden="true"></span>Delete Showtime</button></div>';
             } else if (!e.editing) {
                 const d = e.saved;
-                if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (timeOf(d.time) ? '<p class="rh-sum-main">' + clockOf(d.time) + '</p>' : '<p class="rh-sum-sub">Not set</p>') + '</div>';
+                if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (lastCallShown ? '<p class="rh-sum-main">' + clock(moment(day, lastCallShown)) + '</p>' : '')
+                    + '<p class="rh-sum-sub">' + (d.mode === 'manual' ? 'Entered by hand' : LAST_CALL_MODES[d.mode] + (lastCallShown ? ' (' + clock(Math.max(...entries.filter(x => x.kind === 'show' && x.saved).map(x => moment(day, timeOf(x.saved.start))))) + ')' : ', once the day has showings')) + '</p></div>';
                 else {
                     body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
                         + '<p class="rh-sum-movie">' + (d.movie ? escapeHtml(d.movie) : 'No movie picked') + '</p>'
@@ -398,7 +402,10 @@
             } else {
                 const d = e.draft;
                 if (e.kind === 'lastCall') {
-                    body = timeHtml(k, 'time', 'Last Call', d.time) + '<p class="rh-hint">Showings that end more than 30 minutes after it drop at last call. Leave it blank if there’s none.</p>';
+                    body = '<div class="field"><label for="rh-lcmode-' + k + '">Last Call</label><select id="rh-lcmode-' + k + '" class="rh-lcmode">'
+                        + Object.entries(LAST_CALL_MODES).map(([v, label]) => '<option value="' + v + '"' + (v === d.mode ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></div>'
+                        + (d.mode === 'manual' ? timeHtml(k, 'time', 'Last Call Time', d.time) : '')
+                        + '<p class="rh-hint">Showings that end more than 30 minutes after last call drop at last call.</p>';
                 } else {
                     const names = movies.map(m => m.title);
                     if (d.movie && !names.includes(d.movie)) names.unshift(d.movie);
@@ -444,7 +451,9 @@
             day = json.day;
             servers = json.servers || servers;
             if (json.days) drawDays(json.days);
-            const lc = { time: json.lastCall ? pickerOf(json.lastCall) : blankTime() };
+            lastCallShown = json.lastCall || '';
+            const mode = json.lastCallMode || '30';
+            const lc = { mode, time: mode === 'manual' && json.lastCall ? pickerOf(json.lastCall) : blankTime() };
             const old = entries;
             const keep = e => (e && e.editing ? e : null);
             const lastCall = keep(old.find(e => e.kind === 'lastCall')) || { id: '', kind: 'lastCall', draft: copy(lc), editing: false };
@@ -479,6 +488,7 @@
             if (t && ev.target.matches('.rh-h')) e.draft[t.dataset.time].h = ev.target.value;
             if (t && ev.target.matches('.rh-m')) e.draft[t.dataset.time].m = ev.target.value;
             if (ev.target.matches('.rh-movie')) e.draft.movie = ev.target.value;
+            if (ev.target.matches('.rh-lcmode')) { e.draft.mode = ev.target.value; draw(); boxOf(e).querySelector('.rh-lcmode').focus(); }
         });
         listEl.addEventListener('click', ev => {
             const add = ev.target.closest('[data-add-entry]');
@@ -524,7 +534,7 @@
                     p[0].focus({ preventScroll: true });
                     return;
                 }
-                save(e, ev.target.closest('.btn'), e.kind === 'lastCall' ? { lastCall: timeOf(e.draft.time) || '' } : { item: itemOf(e, e.draft) });
+                save(e, ev.target.closest('.btn'), e.kind === 'lastCall' ? { lastCallMode: e.draft.mode, lastCall: e.draft.mode === 'manual' ? timeOf(e.draft.time) : '' } : { item: itemOf(e, e.draft) });
             }
         });
 
@@ -538,7 +548,7 @@
                 const p = box.querySelector('[data-time="' + t + '"]');
                 return [p.querySelector(d[t].h ? '.rh-m' : '.rh-h'), 'Please pick the ' + what + '.'];
             };
-            if (e.kind === 'lastCall') return d.time.h || d.time.m ? timeProblem('time', 'whole time, or clear the hour and minute for no last call') : null;
+            if (e.kind === 'lastCall') return d.mode === 'manual' ? timeProblem('time', 'last call time') : null;
             if (!d.movie) return [box.querySelector('.rh-movie'), 'Please pick the movie.'];
             if (!audOf(d.aud)) return [box.querySelector('.rh-aud'), 'Please enter an auditorium from 1 to 14.'];
             const t = timeProblem('start', 'start time') || timeProblem('end', 'end time');
