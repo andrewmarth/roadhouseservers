@@ -96,6 +96,36 @@
         .rh-entry-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
         .rh-entry-actions .btn { min-height: 44px; padding: 8px 20px; }
         .rh-confirm { font-weight: bold; }
+        .rh-sum-movie { font-weight: bold; }
+        .rh-sum-tag.is-web { background: var(--raised); color: var(--text); }
+
+        /* --- The movie list: each movie's length and early out --- */
+        .mv-card { margin-bottom: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+        .mv-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; cursor: pointer; list-style: none;
+            font-family: 'Oswald', sans-serif; font-size: 1rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); }
+        .mv-card > summary::-webkit-details-marker { display: none; }
+        .mv-card > summary svg { width: 18px; height: 18px; transition: transform 0.2s ease; }
+        .mv-card[open] > summary svg { transform: rotate(180deg); }
+        .mv-body { display: grid; gap: 12px; padding: 0 16px 16px; }
+        .mv-hint { margin: -4px 0 0; font-size: 0.85rem; color: var(--muted); }
+        .mv-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+        .mv-row-text { flex: 1 1 200px; min-width: 0; align-self: center; }
+        .mv-row-title { font-weight: bold; }
+        .mv-row-sub { font-size: 0.85rem; color: var(--muted); }
+        .mv-row input.mv-name { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-family: inherit; font-size: 1rem; color: var(--text); }
+        .mv-num { display: grid; gap: 4px; }
+        .mv-num > span { font-size: 0.8rem; color: var(--muted); }
+        .mv-num > div { display: flex; align-items: center; gap: 6px; }
+        .mv-num input, .mv-row input.mv-name:focus { outline: none; }
+        .mv-num input { width: 74px; min-height: 46px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-family: inherit; font-size: 1.05rem; color: var(--text); text-align: center; }
+        .mv-num input:focus, .mv-row input.mv-name:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(199, 144, 72, 0.3); }
+        .mv-num small { color: var(--muted); }
+        .mv-row .btn { min-height: 46px; padding: 6px 16px; }
+        .mv-row .btn[hidden] { display: none; }
+        .mv-row .rh-error { flex-basis: 100%; margin: 0; }
+        @media (max-width: 600px) {
+            .mv-row .btn { width: 100%; }
+        }
         @media (max-width: 600px) {
             .rh-entry { padding: 14px 12px; }
             .rh-entry-actions { flex-direction: column-reverse; }
@@ -133,10 +163,17 @@
             <div class="card-head">
                 <div>
                     <span class="card-eyebrow">Manager</span>
-                    <h2>Showtimes</h2>
+                    <h2>Showtime Dashboard</h2>
                 </div>
             </div>
-            <p class="now-line">Every showing for the day, and last call. The latest showing in each auditorium is its last of the night. Server leads assign the rows on the Lead Dashboard.</p>
+            <p class="now-line">Every showing for the day, and last call. Showings come from the theater’s website by themselves (at 6 AM, then every hour): they follow the website, and each ends at its start plus its movie’s length. Add any other showing by hand. The latest showing in each auditorium is its last of the night. Server leads assign the rows on the Lead Dashboard.</p>
+            <details class="mv-card" id="movies-card">
+                <summary><span id="movies-title">Movies</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+                <div class="mv-body">
+                    <p class="mv-hint">Length: from the listed start to the end of the movie (the website’s runtime counts the 15 minutes of trailers). Gets out early: how much sooner the movie lets out than that; the Drop moves up by it, the Pick Up doesn’t.</p>
+                    <div id="movies"><p class="lead-message">Loading…</p></div>
+                </div>
+            </details>
             <div class="day-pick"><label for="day">Day</label><select id="day" disabled><option>Today</option></select></div>
             <div id="schedule"></div>
         </section>
@@ -170,6 +207,11 @@
         const ERRORS = {
             invalid_shows: 'You can add up to 80 showings and restroom checks.',
             invalid_auditorium: 'Please enter an auditorium from 1 to 14.',
+            invalid_movie: 'Please pick the movie.',
+            imported: 'This showing comes from the website and can’t be edited.',
+            invalid_title: 'Please enter the movie’s name.',
+            invalid_minutes: 'Please enter the length in whole minutes, from 30 to 400.',
+            invalid_early: 'Please enter the minutes early as a whole number, from 0 to 60.',
             invalid_time: 'Please pick the time.',
             end_before_start: 'The end time has to be after the start time.',
             invalid_rows: 'Please pick at least one row for each server.',
@@ -190,6 +232,7 @@
         const today = showDay();
         const dayEl = document.getElementById('day');
         let servers = [];   // [{ id, name }]: the SERVER accounts, by name
+        let movies = [];    // [{ title, length, early, runtime }]: the saved movie list, by title
         // Last call, then each showing: { id, kind ('lastCall' or 'show'), saved (the saved
         // values in the form's shape; null: not saved yet), draft (the form's values), editing, removing }
         let entries = [];
@@ -205,7 +248,7 @@
 
         // --- The form's values ---
         const blankTime = () => ({ h: '', m: '', ap: 'PM' });
-        const blankDraft = kind => (kind === 'show' ? { aud: '', start: blankTime(), end: blankTime(), last: false } : { time: blankTime() });
+        const blankDraft = kind => (kind === 'show' ? { movie: '', aud: '', start: blankTime(), end: blankTime(), last: false } : { time: blankTime() });
         const copy = v => JSON.parse(JSON.stringify(v));
         const audOf = v => (/^\d{1,2}$/.test(String(v)) && ROWS[Number(v)] ? Number(v) : 0);
         // "HH:MM" (24-hour) from the picker, or null until hour, minute and AM/PM are all picked
@@ -213,9 +256,57 @@
         const pickerOf = hhmm => { const [h, m] = hhmm.split(':').map(Number); return { h: String((h % 12) || 12), m: pad(m), ap: h >= 12 ? 'PM' : 'AM' }; };
         const clockOf = t => clock(moment(day, timeOf(t)));
         // (how many servers have rows in it: for the summary)
-        const formOf = s => ({ aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length });
-        const itemOf = (e, d) => ({ id: e.id, auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) });
+        const formOf = s => ({ movie: s.title || '', aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length,
+            imported: s.imported, early: s.early || 0 });
+        const itemOf = (e, d) => ({ id: e.id, title: d.movie, auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) });
         const changed = e => e.editing && JSON.stringify({ ...e.draft, servers: 0 }) !== JSON.stringify({ ...(e.saved || blankDraft(e.kind)), servers: 0 });
+
+        // --- The movie list ---
+        const moviesEl = document.getElementById('movies');
+        const numHtml = (cls, label, value, unit) => '<label class="mv-num"><span>' + label + '</span><div><input class="' + cls + '" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="' + value + '"><small>' + unit + '</small></div></label>';
+        const saveBtn = hidden => '<button type="button" class="btn btn-secondary" data-movie-save' + (hidden ? ' hidden' : '') + '><span class="btn-spinner" aria-hidden="true"></span>Save</button>';
+        function drawMovies() {
+            document.getElementById('movies-title').textContent = 'Movies (' + movies.length + ')';
+            moviesEl.innerHTML = movies.map(m => '<div class="mv-row" data-title="' + escapeHtml(m.title) + '" data-value="' + m.length + '/' + m.early + '">'
+                + '<div class="mv-row-text"><div class="mv-row-title">' + escapeHtml(m.title) + '</div><div class="mv-row-sub">' + (m.runtime ? 'Website runtime ' + m.runtime + ' min' : 'Added by hand') + '</div></div>'
+                + numHtml('mv-length', 'Length', m.length, 'min') + numHtml('mv-early', 'Gets out early', m.early, 'min') + saveBtn(true)
+                + '<p class="rh-error" role="alert"></p></div>').join('')
+                + '<div class="mv-row" data-new><div class="mv-row-text"><label class="mv-num"><span>Add a movie</span><input class="mv-name" type="text" maxlength="150" autocomplete="off" placeholder="Movie name"></label></div>'
+                + numHtml('mv-length', 'Length', '', 'min') + numHtml('mv-early', 'Gets out early', '0', 'min') + saveBtn(false).replace('>Save<', '>Add Movie<')
+                + '<p class="rh-error" role="alert"></p></div>';
+        }
+        const movieValue = row => row.querySelector('.mv-length').value.trim() + '/' + row.querySelector('.mv-early').value.trim();
+        moviesEl.addEventListener('input', ev => {
+            const row = ev.target.closest('.mv-row');
+            if (!row || row.hasAttribute('data-new')) return;
+            row.querySelector('[data-movie-save]').hidden = movieValue(row) === row.dataset.value;
+        });
+        moviesEl.addEventListener('click', async ev => {
+            const btn = ev.target.closest('[data-movie-save]');
+            if (!btn) return;
+            const row = btn.closest('.mv-row');
+            const errEl = row.querySelector('.rh-error');
+            const num = (cls, blank) => { const v = row.querySelector(cls).value.trim(); return v === '' ? blank : /^\d{1,3}$/.test(v) ? Number(v) : NaN; };
+            const title = row.hasAttribute('data-new') ? row.querySelector('.mv-name').value.trim() : row.dataset.title;
+            const length = num('.mv-length', NaN), early = num('.mv-early', 0);
+            errEl.textContent = '';
+            if (!title) { errEl.textContent = ERRORS.invalid_title; return; }
+            if (Number.isNaN(length)) { errEl.textContent = ERRORS.invalid_minutes; return; }
+            if (Number.isNaN(early)) { errEl.textContent = ERRORS.invalid_early; return; }
+            btn.disabled = true; btn.classList.add('is-loading');
+            try {
+                const json = await api({ action: 'saveRoadhouseMovie', title, length, early });
+                if (!json.ok) throw json;
+                movies = json.movies;
+                drawMovies();
+                // (the showings of it end or drop differently now)
+                if (!entries.some(changed)) await refresh(); else draw();
+            } catch (err) {
+                console.error(err);
+                errEl.textContent = errorText(err);
+                btn.disabled = false; btn.classList.remove('is-loading');
+            }
+        });
 
         // --- Drawing ---
         const timeHtml = (k, which, label, t) => {
@@ -233,12 +324,12 @@
         function entryHtml(e, k, title) {
             let head = '';
             if (!e.editing && !e.removing) {
-                head = '<span class="rh-head-actions"><button type="button" class="rh-edit" data-edit aria-label="Edit ' + escapeHtml(title) + '">' + EDIT + 'Edit</button>'
+                head = '<span class="rh-head-actions">' + (e.saved && e.saved.imported ? '' : '<button type="button" class="rh-edit" data-edit aria-label="Edit ' + escapeHtml(title) + '">' + EDIT + 'Edit</button>')
                     + (e.kind === 'lastCall' ? '' : '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>') + '</span>';
             } else if (e.editing && !e.saved) head = '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>';
             let body;
             if (e.removing) {
-                body = '<p class="rh-confirm">Deleting this showtime will also delete all floorplan assignments.</p>'
+                body = '<p class="rh-confirm">Deleting this showtime will also delete all floorplan assignments.' + (e.saved.imported ? ' It won’t come back from the website.' : '') + '</p>'
                     + '<p class="rh-error" data-entry-error role="alert"></p>'
                     + '<div class="rh-entry-actions"><button type="button" class="btn btn-secondary" data-keep>Keep It</button>'
                     + '<button type="button" class="btn" data-remove-yes><span class="btn-spinner" aria-hidden="true"></span>Delete Showtime</button></div>';
@@ -247,7 +338,10 @@
                 if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (timeOf(d.time) ? '<p class="rh-sum-main">' + clockOf(d.time) + '</p>' : '<p class="rh-sum-sub">Not set</p>') + '</div>';
                 else {
                     body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
+                        + '<p class="rh-sum-movie">' + (d.movie ? escapeHtml(d.movie) : 'No movie picked') + '</p>'
+                        + (d.early ? '<p class="rh-sum-sub">Gets out ' + d.early + ' min early, so it drops ' + d.early + ' min sooner</p>' : '')
                         + '<p class="rh-sum-sub">' + (d.servers ? d.servers + (d.servers === 1 ? ' server has' : ' servers have') + ' rows' : 'No rows assigned yet') + '</p>'
+                        + (d.imported ? '<p class="rh-sum-tag is-web">From the website</p>' : '')
                         + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>';
                 }
             } else {
@@ -255,7 +349,13 @@
                 if (e.kind === 'lastCall') {
                     body = timeHtml(k, 'time', 'Last Call', d.time) + '<p class="rh-hint">Showings that end more than 30 minutes after it drop at last call. Leave it blank if there’s none.</p>';
                 } else {
-                    body = '<div class="field"><label for="rh-aud-' + k + '">Auditorium</label>'
+                    const names = movies.map(m => m.title);
+                    if (d.movie && !names.includes(d.movie)) names.unshift(d.movie);
+                    body = '<div class="field"><label for="rh-movie-' + k + '">Movie</label>'
+                        + '<select id="rh-movie-' + k + '" class="rh-movie"><option value="">Pick the movie</option>'
+                        + names.map(n => '<option' + (n === d.movie ? ' selected' : '') + '>' + escapeHtml(n) + '</option>').join('') + '</select>'
+                        + '<p class="rh-hint" style="margin-top: 8px">Not in the list? Add it under Movies at the top.</p></div>'
+                        + '<div class="field"><label for="rh-aud-' + k + '">Auditorium</label>'
                         + '<input id="rh-aud-' + k + '" class="rh-aud" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1–14" value="' + escapeHtml(d.aud) + '">'
                         + '<p class="rh-error rh-aud-error" role="alert"></p></div>'
                         + timeHtml(k, 'start', 'Start Time', d.start) + timeHtml(k, 'end', 'End Time', d.end)
@@ -327,6 +427,7 @@
             const t = ev.target.closest('[data-time]');
             if (t && ev.target.matches('.rh-h')) e.draft[t.dataset.time].h = ev.target.value;
             if (t && ev.target.matches('.rh-m')) e.draft[t.dataset.time].m = ev.target.value;
+            if (ev.target.matches('.rh-movie')) e.draft.movie = ev.target.value;
         });
         listEl.addEventListener('click', ev => {
             const add = ev.target.closest('[data-add-entry]');
@@ -387,6 +488,7 @@
                 return [p.querySelector(d[t].h ? '.rh-m' : '.rh-h'), 'Please pick the ' + what + '.'];
             };
             if (e.kind === 'lastCall') return d.time.h || d.time.m ? timeProblem('time', 'whole time, or clear the hour and minute for no last call') : null;
+            if (!d.movie) return [box.querySelector('.rh-movie'), 'Please pick the movie.'];
             if (!audOf(d.aud)) return [box.querySelector('.rh-aud'), 'Please enter an auditorium from 1 to 14.'];
             const t = timeProblem('start', 'start time') || timeProblem('end', 'end time');
             if (t) return t;
@@ -463,7 +565,8 @@
                 if (!(await signedInToday())) return;
                 currentUser = user;
                 try {
-                    const json = await api({ action: 'roadhouseSchedule', day });
+                    const [json, list] = await Promise.all([api({ action: 'roadhouseSchedule', day }), api({ action: 'roadhouseMovies' })]);
+                    if (list.ok) { movies = list.movies; drawMovies(); }
                     if (json.ok) { apply(json); draw(); }
                     else if (json.error === 'not_found') { location.replace('/login'); return; }
                     else if (json.error === 'not_allowed') listEl.innerHTML = '<p class="lead-message">This page is only for managers. <a href="/">Back home</a></p>';
