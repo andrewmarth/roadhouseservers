@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sling | Roadhouse Servers</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#000000">
+    <!-- Installable app: manifest, icons, iPhone home-screen settings and the service worker -->
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Roadhouse">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});</script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&family=Roboto+Slab:wght@400;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/site.css">
+    <style>
+        .now-line { margin-bottom: 18px; font-size: 0.92rem; color: var(--muted); }
+        .lead-message { color: var(--muted); }
+        .lead-message a { color: var(--gold); }
+        .sl-card { display: grid; gap: 14px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+        .sl-card[hidden] { display: none; }
+        .sl-card-title { font-family: 'Oswald', sans-serif; font-size: 1rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); }
+        .sl-hint { margin: -6px 0 0; font-size: 0.85rem; color: var(--muted); }
+        .sl-hint code { padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--text); word-break: break-all; }
+        .sl-error { font-size: 0.85rem; font-weight: bold; color: #ff5a5d; }
+        .sl-error:empty { display: none; }
+        .sl-field { display: grid; gap: 6px; }
+        .sl-field span { font-size: 0.85rem; color: var(--muted); }
+        .sl-field input {
+            min-height: 46px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg);
+            font-family: inherit; font-size: 1rem; color: var(--text);
+        }
+        .sl-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(199, 144, 72, 0.3); }
+        .sl-card .btn { width: 100%; }
+        .sl-card .btn[hidden] { display: none; }
+        .sl-status { font-weight: bold; }
+        .sl-status.is-on { color: var(--gold); }
+        .sl-or { text-align: center; font-family: 'Oswald', sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; }
+        .sl-or[hidden] { display: none; }
+        .sl-shift { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+        .sl-shift:first-child { padding-top: 0; border-top: none; }
+        .sl-shift-name { font-weight: bold; }
+        .sl-shift-sub { font-size: 0.85rem; color: var(--muted); }
+        details.sl-card summary { cursor: pointer; }
+    </style>
+</head>
+<body class="is-checking">
+    <div class="page-loader" role="status">
+        <span class="loader-badge" aria-hidden="true"><svg class="loader-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg></span>
+        <span class="sr-only">Loading</span>
+        <span class="page-loader-text" aria-hidden="true">Popping the popcorn...</span>
+        <span class="loader-bar" aria-hidden="true"></span>
+    </div>
+    <script src="/loader.js"></script>
+
+    <header>
+        <div class="top-bar">
+            <a href="/" aria-label="Home"><img src="/icons/logo-white.png" alt="RoadHouse Cinemas" width="1077" height="439"></a>
+            <div class="top-actions">
+            <a href="/" class="sign-out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                Back
+            </a>
+            <button type="button" class="sign-out" id="sign-out">
+                Sign Out
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+            </button>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="main-card">
+            <div class="card-head">
+                <div>
+                    <span class="card-eyebrow">Manager</span>
+                    <h2>Sling</h2>
+                </div>
+            </div>
+            <p class="now-line">Connects the theater’s Sling schedule to this site. Someone with Sling access sets it up once, here.</p>
+
+            <section class="sl-card" aria-labelledby="status-title">
+                <h3 class="sl-card-title" id="status-title">Connection</h3>
+                <p class="sl-status" id="status">Loading…</p>
+                <button type="button" class="btn btn-secondary" id="disconnect" hidden><span class="btn-spinner" aria-hidden="true"></span>Disconnect Sling</button>
+                <p class="sl-error" id="status-error" role="alert"></p>
+            </section>
+
+            <section class="sl-card" id="shifts-card" aria-labelledby="shifts-title" hidden>
+                <h3 class="sl-card-title" id="shifts-title">Today’s Shifts in Sling</h3>
+                <p class="sl-hint">The published shifts for today’s show day, 6 AM to 6 AM, to check the connection works.</p>
+                <div id="shifts"><p class="lead-message">Loading…</p></div>
+            </section>
+
+            <div id="connect-ways">
+                <section class="sl-card" aria-labelledby="oauth-title">
+                    <h3 class="sl-card-title" id="oauth-title">Connect with a Sling App</h3>
+                    <p class="sl-hint">Your Sling password is typed only on Sling’s own site. A Sling admin first registers this site as a Sling App (Sling support can do it), with this as its redirect address: <code id="redirect"></code></p>
+                    <form id="app-form" class="sl-card" style="margin: 0; padding: 0; border: 0; background: none" autocomplete="off">
+                        <label class="sl-field"><span>App ID (client ID)</span><input name="clientId" autocomplete="off" spellcheck="false"></label>
+                        <label class="sl-field"><span>App secret (client secret)</span><input name="clientSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
+                        <label class="sl-field"><span>Sling’s approval page address</span><input name="authorizeUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://"></label>
+                        <label class="sl-field"><span>Scopes, if Sling gave any</span><input name="scopes" autocomplete="off" spellcheck="false"></label>
+                        <button type="submit" class="btn btn-secondary"><span class="btn-spinner" aria-hidden="true"></span>Save App</button>
+                        <p class="sl-error" role="alert"></p>
+                    </form>
+                    <button type="button" class="btn" id="connect" disabled><span class="btn-spinner" aria-hidden="true"></span>Connect Sling</button>
+                    <p class="sl-error" id="connect-error" role="alert"></p>
+                </section>
+
+                <p class="sl-or">or</p>
+
+                <section class="sl-card" aria-labelledby="signin-title">
+                    <h3 class="sl-card-title" id="signin-title">Connect with a Sling Sign-In</h3>
+                    <p class="sl-hint">Best with a Sling account made just for this site that can see the whole schedule. The password goes to Sling once and isn’t kept; only Sling’s session is.</p>
+                    <form id="signin-form" class="sl-card" style="margin: 0; padding: 0; border: 0; background: none" autocomplete="off">
+                        <label class="sl-field"><span>Sling email</span><input name="email" type="email" autocomplete="off" spellcheck="false"></label>
+                        <label class="sl-field"><span>Sling password</span><input name="password" type="password" autocomplete="new-password"></label>
+                        <button type="submit" class="btn"><span class="btn-spinner" aria-hidden="true"></span>Sign In to Sling</button>
+                        <p class="sl-error" role="alert"></p>
+                    </form>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <script type="module">
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily } from '/firebase-config.js';
+
+        const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const clock = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Phoenix', hour: 'numeric', minute: '2-digit' });
+        const when = iso => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        // Today's show day (6 AM to 6 AM, Arizona time: UTC-7)
+        const showDay = () => new Date(Date.now() - 13 * 3600e3).toISOString().slice(0, 10);
+        const ERRORS = {
+            sling_app_missing: 'Please enter the App ID and secret first.',
+            sling_bad_url: 'The approval page address has to start with https://.',
+            sling_state: 'That Connect took too long or came from somewhere else. Please tap Connect Sling again.',
+            sling_refused: 'Sling didn’t accept it. Please check the details and try again.',
+            sling_wrong_login: 'Sling says that email or password isn’t right.',
+            sling_login_missing: 'Please enter the Sling email and password.',
+            sling_no_org: 'Sling connected, but the account isn’t in a Sling organization.',
+            sling_not_connected: 'Sling isn’t connected.',
+            sling_expired: 'Sling ended the connection. Please connect again.',
+            sling_no_access: 'This Sling account can’t see the whole schedule. Connect one that can (a manager or admin).',
+            sling_unavailable: 'Sling didn’t answer. Please try again.',
+            not_allowed: 'Only managers can set up Sling.',
+        };
+        const errorText = json => ERRORS[json && json.error] || 'Something went wrong. Please try again.';
+
+        const statusEl = document.getElementById('status');
+        const disconnectBtn = document.getElementById('disconnect');
+        const statusError = document.getElementById('status-error');
+        const waysEl = document.getElementById('connect-ways');
+        const shiftsCard = document.getElementById('shifts-card');
+        const shiftsEl = document.getElementById('shifts');
+        const appForm = document.getElementById('app-form');
+        const connectBtn = document.getElementById('connect');
+        const connectError = document.getElementById('connect-error');
+        const signinForm = document.getElementById('signin-form');
+        let currentUser = null;
+
+        async function api(payload) {
+            return fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ idToken: await currentUser.getIdToken(), ...payload }),
+            }).then(r => r.json());
+        }
+        const busy = (btn, on) => { btn.disabled = on; btn.classList.toggle('is-loading', on); };
+
+        function drawStatus(s) {
+            document.getElementById('redirect').textContent = s.redirectUri;
+            const c = s.connection;
+            statusEl.classList.toggle('is-on', !!c);
+            statusEl.textContent = c ? 'Connected' + (c.mode === 'oauth' ? ' with the Sling App' : ' with a Sling sign-in') + ', ' + when(c.connectedAt) + '.' : 'Not connected.';
+            disconnectBtn.hidden = !c;
+            waysEl.hidden = !!c;
+            shiftsCard.hidden = !c;
+            if (s.app) {
+                appForm.clientId.value = s.app.clientId;
+                appForm.clientSecret.value = '';
+                appForm.clientSecret.placeholder = 'Saved (leave blank to keep it)';
+                appForm.authorizeUrl.value = s.app.authorizeUrl;
+                appForm.scopes.value = s.app.scopes;
+            }
+            connectBtn.disabled = !(s.app && s.app.authorizeUrl);
+            if (c) loadShifts();
+        }
+
+        async function loadShifts() {
+            shiftsEl.innerHTML = '<p class="lead-message">Loading…</p>';
+            try {
+                const json = await api({ action: 'slingShifts', day: showDay() });
+                if (!json.ok) throw json;
+                shiftsEl.innerHTML = json.shifts.length ? json.shifts.map(s => '<div class="sl-shift"><span class="sl-shift-name">' + escapeHtml(s.name) + '</span>'
+                    + '<span class="sl-shift-sub">' + clock(s.start) + (s.end ? ' – ' + clock(s.end) : '') + (s.account ? '' : ' · no account here') + '</span></div>').join('')
+                    : '<p class="lead-message">No published shifts today.</p>';
+            } catch (err) {
+                console.error(err);
+                shiftsEl.innerHTML = '<p class="sl-error">' + escapeHtml(errorText(err)) + '</p>';
+                if (err && err.error === 'sling_expired') refresh();
+            }
+        }
+        async function refresh() {
+            const json = await api({ action: 'slingStatus' });
+            if (!json.ok) throw json;
+            drawStatus(json);
+        }
+
+        appForm.addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const btn = appForm.querySelector('button'), errEl = appForm.querySelector('.sl-error');
+            busy(btn, true); errEl.textContent = '';
+            try {
+                const json = await api({ action: 'saveSlingApp', clientId: appForm.clientId.value, clientSecret: appForm.clientSecret.value,
+                    authorizeUrl: appForm.authorizeUrl.value, scopes: appForm.scopes.value });
+                if (!json.ok) throw json;
+                drawStatus(json);
+            } catch (err) { console.error(err); errEl.textContent = errorText(err); }
+            busy(btn, false);
+        });
+
+        connectBtn.addEventListener('click', async () => {
+            busy(connectBtn, true); connectError.textContent = '';
+            try {
+                const json = await api({ action: 'slingStart' });
+                if (!json.ok) throw json;
+                location.assign(json.url);
+            } catch (err) { console.error(err); connectError.textContent = errorText(err); busy(connectBtn, false); }
+        });
+
+        signinForm.addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const btn = signinForm.querySelector('button'), errEl = signinForm.querySelector('.sl-error');
+            busy(btn, true); errEl.textContent = '';
+            try {
+                const json = await api({ action: 'slingSignIn', email: signinForm.email.value, password: signinForm.password.value });
+                if (!json.ok) throw json;
+                signinForm.reset();
+                drawStatus(json);
+            } catch (err) { console.error(err); errEl.textContent = errorText(err); }
+            signinForm.password.value = '';
+            busy(btn, false);
+        });
+
+        disconnectBtn.addEventListener('click', async () => {
+            if (!confirm('Disconnect Sling? Someone with Sling access will have to connect it again.')) return;
+            busy(disconnectBtn, true); statusError.textContent = '';
+            try {
+                const json = await api({ action: 'slingDisconnect' });
+                if (!json.ok) throw json;
+                drawStatus(json);
+            } catch (err) { console.error(err); statusError.textContent = errorText(err); }
+            busy(disconnectBtn, false);
+        });
+
+        // Back from Sling's approval page: ?code=…&state=… (or ?error=…), traded for the connection, then cleared from the address
+        async function finishConnect() {
+            const q = new URLSearchParams(location.search);
+            if (!q.has('code') && !q.has('error')) return;
+            history.replaceState(null, '', location.pathname);
+            if (q.has('error')) { connectError.textContent = 'Sling didn’t approve the connection.'; return; }
+            const json = await api({ action: 'slingFinish', code: q.get('code'), state: q.get('state') || '' });
+            if (!json.ok) connectError.textContent = errorText(json);
+        }
+
+        if (!isConfigured) {
+            location.replace('/login');
+        } else {
+            const { initializeApp } = await import(`${FIREBASE_SDK}/firebase-app.js`);
+            const { getAuth, onAuthStateChanged, signOut } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
+            const auth = getAuth(initializeApp(firebaseConfig));
+            const signedInToday = signOutDaily(auth, signOut);
+
+            onAuthStateChanged(auth, async user => {
+                if (!user) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
+                // Signed in on this device before today's 6 AM: signed out (which comes back here with no user)
+                if (!(await signedInToday())) return;
+                currentUser = user;
+                try {
+                    await finishConnect();
+                    await refresh();
+                } catch (err) {
+                    if (err && err.error === 'not_found') { location.replace('/login'); return; }
+                    if (err && err.error === 'not_allowed') document.querySelector('.main-card').innerHTML = '<p class="lead-message">This page is only for managers. <a href="/">Back home</a></p>';
+                    else { console.error(err); statusEl.textContent = 'We couldn’t load the Sling connection. Please refresh to try again.'; }
+                }
+                document.body.classList.remove('is-checking');
+            });
+
+            const signOutBtn = document.getElementById('sign-out');
+            signOutBtn.addEventListener('click', async () => {
+                signOutBtn.disabled = true;
+                await signOut(auth);
+            });
+        }
+    </script>
+</body>
+</html>
