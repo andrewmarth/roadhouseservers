@@ -87,20 +87,27 @@
         .rh-check { display: flex; align-items: center; gap: 10px; font-weight: bold; cursor: pointer; }
         .rh-check input { flex: 0 0 auto; width: 22px; height: 22px; accent-color: var(--red); }
 
-        /* Each row of the showing on its own line, with the server who has it */
-        .rh-rowlines { display: flex; flex-direction: column; gap: 8px; }
-        .rh-rowline { display: flex; align-items: center; gap: 12px; }
-        .rh-rowname { flex: 0 0 auto; width: 74px; font-family: 'Oswald', sans-serif; font-size: 1.2rem; text-transform: uppercase; letter-spacing: 0.5px; }
-        .rh-rowline .rh-server { flex: 1; min-width: 0; min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
-        .rh-rowline .rh-server.is-set { border-color: var(--red); }
-        .rh-rows-empty { padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--line-strong); font-size: 0.9rem; color: var(--muted); }
+        /* A showing's floorplan: the screen, then one bar per row (Row A at the screen) with the server who has it.
+           Each bar is the row's server picker: tap it to change who has the row. */
+        .fp { display: flex; flex-direction: column; gap: 6px; }
+        .fp-screen {
+            margin: 0 6% 8px; padding: 6px 0 4px; border-top: 4px solid var(--gold); border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+            background: linear-gradient(rgba(199, 144, 72, 0.16), transparent); text-align: center;
+            font-family: 'Oswald', sans-serif; font-size: 0.78rem; letter-spacing: 4px; text-transform: uppercase; color: var(--gold);
+        }
+        .fp-row { display: flex; align-items: center; gap: 10px; }
+        .fp-letter { flex: 0 0 26px; text-align: center; font-family: 'Oswald', sans-serif; font-size: 1.15rem; color: var(--muted); }
+        .fp-row .rh-server {
+            flex: 1; min-width: 0; min-height: 44px; padding: 8px 40px 8px 14px; border-radius: 10px; cursor: pointer;
+            border: 1px dashed var(--line-strong); background-color: transparent; color: var(--muted); font-style: italic;
+        }
+        .fp-row .rh-server.is-set { border-style: solid; border-color: var(--line-strong); background-color: var(--raised); color: var(--text); font-style: normal; font-weight: bold; }
+        .fp-row .rh-server.is-changed { border: 2px solid var(--gold); }
+        .fp-row .rh-server option { font-style: normal; font-weight: normal; color: var(--text); background: var(--panel); }
 
         .rh-sum { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; }
         .rh-sum-main { font-family: 'Oswald', sans-serif; font-size: 1.4rem; line-height: 1.25; text-transform: uppercase; }
         .rh-sum-sub { color: var(--muted); }
-        .rh-sum-line { margin-top: 4px; }
-        .rh-sum-line b { font-weight: 700; }
-        .rh-sum-open { margin-top: 4px; color: var(--gold); font-size: 0.9rem; font-weight: 700; }
         .rh-sum-tag { align-self: flex-start; margin-top: 6px; padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #111; font-size: 0.82rem; font-weight: bold; }
         .rh-entry-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
         .rh-entry-actions .btn { min-height: 44px; padding: 8px 20px; }
@@ -151,7 +158,7 @@
                     <h2>Floorplan</h2>
                 </div>
             </div>
-            <p class="now-line">Pick the server for each row, and add the restroom checks. Managers set the showtimes; each server sees only their own rows.</p>
+            <p class="now-line">Tap a row to pick its server, then save. Add the restroom checks below. Managers set the showtimes; each server sees only their own rows.</p>
             <div class="day-pick"><label for="day">Day</label><select id="day" disabled><option>Today</option></select></div>
             <div id="schedule"></div>
         </section>
@@ -175,7 +182,7 @@
 
         // The rows in each auditorium (there is no row I in 10)
         const ROWS = { 1: 'ABCDEF', 2: 'ABCDEFG', 3: 'ABCDEF', 4: 'ABCDE', 5: 'ABCDEF', 6: 'ABCDE', 7: 'ABCD', 8: 'ABCDEF', 9: 'ABCDEF', 10: 'ABCDEFGHJ', 11: 'ABCDE', 12: 'AB', 13: 'AB', 14: 'AB' };
-        const MAX_ITEMS = 40;
+        const MAX_ITEMS = 80;
 
         const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
         const PLUS = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
@@ -183,7 +190,7 @@
         const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const ERRORS = {
-            invalid_shows: 'You can add up to 40 showings and restroom checks.',
+            invalid_shows: 'You can add up to 80 showings and restroom checks.',
             invalid_auditorium: 'Please enter an auditorium from 1 to 14.',
             invalid_time: 'Please pick the time.',
             end_before_start: 'The end time has to be after the start time.',
@@ -267,16 +274,14 @@
         const serverSelect = (value, blank, label, extra = '') => '<select class="rh-server' + extra + '" aria-label="' + label + '"><option value="">' + blank + '</option>'
             + servers.map(s => '<option value="' + escapeHtml(s.id) + '"' + (s.id === value ? ' selected' : '') + '>' + escapeHtml(s.name) + '</option>').join('')
             + (value && !servers.some(s => s.id === value) ? '<option value="' + escapeHtml(value) + '" selected>Removed server</option>' : '') + '</select>';
-        function assignHtml(d) {
-            const n = audOf(d.aud);
-            return '<div class="rh-rowlines">' + ROWS[n].split('').map(r => {
+        // The floorplan: d (what's shown) against saved (rows that differ are outlined until saved)
+        function floorplanHtml(d, saved) {
+            return '<div class="fp"><div class="fp-screen" aria-hidden="true">Screen</div>' + ROWS[audOf(d.aud)].split('').map(r => {
                 const server = serverOf(d, r);
-                return '<div class="rh-rowline" data-row="' + r + '"><span class="rh-rowname">Row ' + r + '</span>'
-                    + serverSelect(server, 'Unassigned', 'Server for row ' + r, server ? ' is-set' : '') + '</div>';
+                return '<label class="fp-row" data-row="' + r + '"><span class="fp-letter">' + r + '</span>'
+                    + serverSelect(server, 'Unassigned', 'Row ' + r + ' server', (server ? ' is-set' : '') + (server !== serverOf(saved, r) ? ' is-changed' : '')) + '</label>';
             }).join('') + '</div>';
         }
-        // The rows of a showing no server has yet
-        const openRows = d => { const n = audOf(d.aud); return n ? ROWS[n].split('').filter(r => !serverOf(d, r)) : []; };
         // The floorplan's change log for a showing: small and folded away (newest first)
         const when = at => new Date(at).toLocaleString('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         const logHtml = log => (!log || !log.length ? '' : '<details class="rh-log"><summary>Floorplan changes (' + log.length + ')</summary><ul>'
@@ -285,9 +290,9 @@
         function entryHtml(e, k, title) {
             const what = e.kind === 'restroom' ? 'restroom check' : 'showing';
             let head = '';
-            if (!e.editing && !e.removing && e.kind !== 'lastCall') {
-                head = '<span class="rh-head-actions"><button type="button" class="rh-edit" data-edit aria-label="' + (e.kind === 'show' ? 'Assign rows for ' : 'Edit ') + escapeHtml(title) + '">' + EDIT + (e.kind === 'show' ? 'Assign' : 'Edit') + '</button>'
-                    + (e.kind === 'show' ? '' : '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>') + '</span>';
+            if (!e.editing && !e.removing && e.kind === 'restroom') {
+                head = '<span class="rh-head-actions"><button type="button" class="rh-edit" data-edit aria-label="Edit ' + escapeHtml(title) + '">' + EDIT + 'Edit</button>'
+                    + '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button></span>';
             } else if (e.editing && !e.saved) head = '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>';
             let body;
             if (e.removing) {
@@ -300,11 +305,9 @@
                 if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (timeOf(d.time) ? '<p class="rh-sum-main">' + clockOf(d.time) + '</p>' : '<p class="rh-sum-sub">Not set</p>') + '</div>';
                 else if (e.kind === 'restroom') body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.time) + '</p><p class="rh-sum-sub">' + escapeHtml(serverName(d.server)) + '</p></div>';
                 else {
-                    const open = openRows(d);
                     body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
-                        + (d.assignments.length ? d.assignments.map(a => '<p class="rh-sum-line"><b>' + escapeHtml(serverName(a.server)) + '</b> · ' + (a.rows.length === 1 ? 'Row ' : 'Rows ') + a.rows.join(', ') + '</p>').join('') : '<p class="rh-sum-open">No servers yet</p>')
-                        + (d.assignments.length && open.length ? '<p class="rh-sum-open">Unassigned: ' + open.join(', ') + '</p>' : '')
-                        + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + logHtml(e.log) + '</div>';
+                        + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>'
+                        + floorplanHtml(d, d) + logHtml(e.log);
                 }
             } else {
                 const d = e.draft;
@@ -313,8 +316,7 @@
                 } else {
                     body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
                         + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>'
-                        + '<div><span class="rh-label">Rows</span><p class="rh-hint">Pick the server for each row (leave a row Unassigned if no one has it yet).</p>'
-                        + '<div data-assign>' + assignHtml(d) + '</div></div>';
+                        + floorplanHtml(d, e.saved);
                 }
                 body += '<p class="rh-error" data-entry-error role="alert"></p>'
                     + '<div class="rh-entry-actions">' + (e.saved ? '<button type="button" class="btn btn-secondary" data-cancel>Cancel</button>' : '')
@@ -343,7 +345,6 @@
         const entryOf = el => { const box = el.closest('[data-k]'); return box ? { box, e: entries[Number(box.dataset.k)] } : {}; };
         const boxOf = e => listEl.querySelector('[data-k="' + entries.indexOf(e) + '"]');
         const clearInvalid = box => box.querySelectorAll('.is-invalid').forEach(x => x.classList.remove('is-invalid'));
-        const redrawAssign = (box, e) => { box.querySelector('[data-assign]').innerHTML = assignHtml(e.draft); };
 
         // The saved schedule from the API → the entries (ones being edited keep what's typed; new unsaved ones stay)
         function apply(json) {
@@ -374,7 +375,13 @@
             if (t && ev.target.matches('.rh-h')) e.draft[t.dataset.time].h = ev.target.value;
             if (t && ev.target.matches('.rh-m')) e.draft[t.dataset.time].m = ev.target.value;
             const line = ev.target.closest('[data-row]');
-            if (line && ev.target.matches('.rh-server')) { setRow(e.draft, line.dataset.row, ev.target.value); ev.target.classList.toggle('is-set', !!ev.target.value); }
+            if (line && ev.target.matches('.rh-server')) {
+                // (the first change opens Save and Cancel; the rows changed are outlined until saved)
+                if (!e.editing) Object.assign(e, { editing: true, draft: copy(e.saved) });
+                setRow(e.draft, line.dataset.row, ev.target.value);
+                draw();
+                boxOf(e).querySelector('[data-row="' + line.dataset.row + '"] select').focus({ preventScroll: true });
+            }
             else if (ev.target.matches('.rh-server')) e.draft.server = ev.target.value;
         });
         listEl.addEventListener('click', ev => {

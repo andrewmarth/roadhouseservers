@@ -160,7 +160,7 @@
 
         // The rows in each auditorium (there is no row I in 10)
         const ROWS = { 1: 'ABCDEF', 2: 'ABCDEFG', 3: 'ABCDEF', 4: 'ABCDE', 5: 'ABCDEF', 6: 'ABCDE', 7: 'ABCD', 8: 'ABCDEF', 9: 'ABCDEF', 10: 'ABCDEFGHJ', 11: 'ABCDE', 12: 'AB', 13: 'AB', 14: 'AB' };
-        const MAX_ITEMS = 40;
+        const MAX_ITEMS = 80;
 
         const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
         const PLUS = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
@@ -168,7 +168,7 @@
         const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const ERRORS = {
-            invalid_shows: 'You can add up to 40 showings and restroom checks.',
+            invalid_shows: 'You can add up to 80 showings and restroom checks.',
             invalid_auditorium: 'Please enter an auditorium from 1 to 14.',
             invalid_time: 'Please pick the time.',
             end_before_start: 'The end time has to be after the start time.',
