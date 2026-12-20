@@ -294,7 +294,7 @@
         const nowEl = document.getElementById('now-line');
         const signOutBtn = document.getElementById('sign-out');
         // Today's list: { day, lastCall ("HH:MM" or blank), lastCallMs (null: none), shows: [{ id, kind: 'show', auditorium,
-        // start, end, early, rows, last, done: { open, drop, pickup }, startMs, endMs, outMs (when the movie gets out) } or { id, kind: 'restroom', time,
+        // start, end, title (the movie or event; blank on older showings), early, rows, last, done: { open, drop, pickup }, startMs, endMs, outMs (when the movie gets out) } or { id, kind: 'restroom', time,
         // done: { check }, atMs }] }
         let state = null;
         let currentUser = null;
@@ -348,7 +348,7 @@
                 + (color === 'gray' ? '<button type="button" class="step-early"' + data + ' aria-label="Complete ' + label + ' early">Complete</button>' : '') + '</span>'
                 + '<span class="step-time">' + clock(at) + '</span></div>'
                 + '<span class="step-where">' + escapeHtml(whereOf(s)) + '</span>'
-                + (s.kind === 'restroom' ? '' : '<span class="step-show">Movie ' + clock(s.startMs) + ' – ' + clock(s.endMs) + '</span>')
+                + (s.kind === 'restroom' ? '' : '<span class="step-show">' + (s.title ? escapeHtml(s.title) + ' · ' : 'Movie ') + clock(s.startMs) + ' – ' + clock(s.endMs) + '</span>')
                 + more + '</div></li>';
         }
         let lastHtml = '';

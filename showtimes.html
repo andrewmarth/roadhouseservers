@@ -104,8 +104,8 @@
         .mv-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; cursor: pointer; list-style: none;
             font-family: 'Oswald', sans-serif; font-size: 1rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); }
         .mv-card > summary::-webkit-details-marker { display: none; }
-        .mv-card > summary svg { width: 18px; height: 18px; transition: transform 0.2s ease; }
-        .mv-card[open] > summary svg { transform: rotate(180deg); }
+        .mv-card > summary > svg { width: 18px; height: 18px; transition: transform 0.2s ease; }
+        .mv-card[open] > summary > svg { transform: rotate(180deg); }
         .mv-body { display: grid; gap: 12px; padding: 0 16px 16px; }
         .mv-hint { margin: -4px 0 0; font-size: 0.85rem; color: var(--muted); }
         /* A movie: its name, length and early out on one line, then Edit */
@@ -115,6 +115,10 @@
         .mv-row-values { flex: 0 0 auto; white-space: nowrap; font-size: 0.85rem; color: var(--muted); }
         .mv-row-values b { color: var(--text); }
         .mv-row .rh-edit { flex: 0 0 auto; }
+        .mv-caution, .mv-check { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--gold); }
+        .mv-caution svg { width: 18px; height: 18px; }
+        .mv-check { margin-left: 8px; font-size: 0.8rem; font-weight: bold; }
+        .mv-check svg { width: 14px; height: 14px; }
         .mv-add { margin-top: 4px; }
         /* The movie's pop-up (near the top on phones, clear of the keyboard) */
         .mv-dialog { margin: auto; width: calc(100% - 40px); max-width: 420px; padding: 24px 24px 20px; border: 1px solid var(--line); border-radius: 18px;
@@ -210,7 +214,7 @@
             <details class="mv-card" id="movies-card">
                 <summary><span id="movies-title">Movies</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
                 <div class="mv-body">
-                    <p class="mv-hint">Each movie’s length (from the listed start to the end; the website’s runtime counts the 15 minutes of trailers) and how many minutes early it gets out.</p>
+                    <p class="mv-hint">Each movie’s length (from the listed start to the end; the website’s runtime counts the 15 minutes of trailers) and how many minutes early it gets out. A caution sign marks a movie whose length is still the website’s, which is usually wrong: check it, then save it in Edit.</p>
                     <div id="movies"><p class="lead-message">Loading…</p></div>
                 </div>
             </details>
@@ -241,13 +245,15 @@
 
         const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
         const PLUS = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
+        const CAUTION = icon('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>');
         const EDIT = icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
         const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const ERRORS = {
             invalid_shows: 'You can add up to 80 showings and restroom checks.',
             invalid_auditorium: 'Please enter an auditorium from 1 to 14.',
-            invalid_movie: 'Please pick the movie.',
+            invalid_movie: 'Please pick the movie, or Event.',
+            invalid_event_name: 'Please enter the event’s name.',
             imported: 'This showing comes from the website and can’t be edited.',
             invalid_title: 'Please enter the movie’s name.',
             invalid_minutes: 'Please enter the length in whole minutes, from 30 to 400.',
@@ -288,7 +294,7 @@
 
         // --- The form's values ---
         const blankTime = () => ({ h: '', m: '', ap: 'PM' });
-        const blankDraft = kind => (kind === 'show' ? { movie: '', aud: '', start: blankTime(), end: blankTime(), last: false } : { mode: '30', time: blankTime() });
+        const blankDraft = kind => (kind === 'show' ? { movie: '', name: '', aud: '', start: blankTime(), end: blankTime(), last: false } : { mode: '30', time: blankTime() });
         // Last call: 30 minutes or 1 hour after the day's latest start (the API works it out as showings change), or typed in
         const LAST_CALL_MODES = { 30: '30 minutes after the latest start', 60: '1 hour after the latest start', manual: 'Manual entry' };
         let lastCallShown = '';   // the day's last call as the API worked it out ("HH:MM"; blank: none yet)
@@ -299,16 +305,21 @@
         const pickerOf = hhmm => { const [h, m] = hhmm.split(':').map(Number); return { h: String((h % 12) || 12), m: pad(m), ap: h >= 12 ? 'PM' : 'AM' }; };
         const clockOf = t => clock(moment(day, timeOf(t)));
         // (how many servers have rows in it: for the summary)
-        const formOf = s => ({ movie: s.title || '', aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length,
+        const EVENT = '__event__';   // the movie list's "Event" choice: not a movie, so it has a name and an end time
+        const formOf = s => ({ movie: s.event ? EVENT : s.title || '', name: s.event ? s.title : '', aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length,
             imported: s.imported, early: s.early || 0 });
-        const itemOf = (e, d) => ({ id: e.id, title: d.movie, auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) });
+        const itemOf = (e, d) => (d.movie === EVENT ? { id: e.id, event: true, name: d.name.trim(), auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) }
+            : { id: e.id, title: d.movie, auditorium: audOf(d.aud), start: timeOf(d.start) });
         const changed = e => e.editing && JSON.stringify({ ...e.draft, servers: 0 }) !== JSON.stringify({ ...(e.saved || blankDraft(e.kind)), servers: 0 });
 
         // --- The movie list ---
         const moviesEl = document.getElementById('movies');
         function drawMovies() {
-            document.getElementById('movies-title').textContent = 'Movies (' + movies.length + ')';
-            moviesEl.innerHTML = '<div class="mv-list">' + movies.map((m, i) => '<div class="mv-row"><span class="mv-row-title">' + escapeHtml(m.title) + '</span>'
+            const toCheck = movies.filter(m => !m.checked).length;
+            document.getElementById('movies-title').innerHTML = 'Movies (' + movies.length + ')' + (toCheck ? ' <span class="mv-check">' + CAUTION + toCheck + ' to check</span>' : '');
+            moviesEl.innerHTML = '<div class="mv-list">' + movies.map((m, i) => '<div class="mv-row">'
+                + (m.checked ? '' : '<span class="mv-caution" role="img" aria-label="Length not checked yet" title="Length not checked yet">' + CAUTION + '</span>')
+                + '<span class="mv-row-title">' + escapeHtml(m.title) + '</span>'
                 + '<span class="mv-row-values"><b>' + m.length + '</b> min · <b>' + m.early + '</b> early</span>'
                 + '<button type="button" class="rh-edit" data-movie="' + i + '" aria-label="Edit ' + escapeHtml(m.title) + '">' + EDIT + 'Edit</button></div>').join('') + '</div>'
                 + '<button type="button" class="rh-add mv-add" data-movie="new">' + PLUS + 'Add a Movie</button>';
@@ -324,7 +335,7 @@
             if (!btn) return;
             editing = btn.dataset.movie === 'new' ? null : movies[Number(btn.dataset.movie)];
             document.getElementById('movie-dialog-title').textContent = editing ? editing.title : 'Add a Movie';
-            document.getElementById('movie-dialog-sub').textContent = editing ? (editing.runtime ? 'Website runtime ' + editing.runtime + ' minutes' : 'Added by hand') : 'For a showing that isn’t on the website.';
+            document.getElementById('movie-dialog-sub').textContent = editing ? (editing.runtime ? 'Website runtime ' + editing.runtime + ' minutes' : 'Added by hand') + (editing.checked ? '' : '. Not checked yet: saving it marks the length checked.') : 'For a showing that isn’t on the website.';
             document.getElementById('movie-name-field').hidden = !!editing;
             document.getElementById('movie-name').value = '';
             document.getElementById('movie-length').value = editing ? editing.length : '';
@@ -393,7 +404,7 @@
                     + '<p class="rh-sum-sub">' + (d.mode === 'manual' ? 'Entered by hand' : LAST_CALL_MODES[d.mode] + (lastCallShown ? ' (' + clock(Math.max(...entries.filter(x => x.kind === 'show' && x.saved).map(x => moment(day, timeOf(x.saved.start))))) + ')' : ', once the day has showings')) + '</p></div>';
                 else {
                     body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
-                        + '<p class="rh-sum-movie">' + (d.movie ? escapeHtml(d.movie) : 'No movie picked') + '</p>'
+                        + '<p class="rh-sum-movie">' + (d.movie === EVENT ? escapeHtml(d.name) + ' (Event)' : d.movie ? escapeHtml(d.movie) : 'No movie picked') + '</p>'
                         + (d.early ? '<p class="rh-sum-sub">Gets out ' + d.early + ' min early, so it drops ' + d.early + ' min sooner</p>' : '')
                         + '<p class="rh-sum-sub">' + (d.servers ? d.servers + (d.servers === 1 ? ' server has' : ' servers have') + ' rows' : 'No rows assigned yet') + '</p>'
                         + (d.imported ? '<p class="rh-sum-tag is-web">From the website</p>' : '')
@@ -408,15 +419,19 @@
                         + '<p class="rh-hint">Showings that end more than 30 minutes after last call drop at last call.</p>';
                 } else {
                     const names = movies.map(m => m.title);
-                    if (d.movie && !names.includes(d.movie)) names.unshift(d.movie);
+                    if (d.movie && d.movie !== EVENT && !names.includes(d.movie)) names.unshift(d.movie);
+                    const isEvent = d.movie === EVENT, movie = movies.find(m => m.title === d.movie);
                     body = '<div class="field"><label for="rh-movie-' + k + '">Movie</label>'
                         + '<select id="rh-movie-' + k + '" class="rh-movie"><option value="">Pick the movie</option>'
+                        + '<option value="' + EVENT + '"' + (isEvent ? ' selected' : '') + '>Event</option>'
                         + names.map(n => '<option' + (n === d.movie ? ' selected' : '') + '>' + escapeHtml(n) + '</option>').join('') + '</select>'
-                        + '<p class="rh-hint" style="margin-top: 8px">Not in the list? Add it under Movies at the top.</p></div>'
+                        + '<p class="rh-hint" style="margin-top: 8px">' + (isEvent ? 'Not a movie: give it a name and an end time.' : 'Not in the list? Add it under Movies at the top, or pick Event.') + '</p></div>'
+                        + (isEvent ? '<div class="field"><label for="rh-name-' + k + '">Event Name</label><input id="rh-name-' + k + '" class="rh-name" type="text" maxlength="100" autocomplete="off" placeholder="Birthday Party" value="' + escapeHtml(d.name) + '"></div>' : '')
                         + '<div class="field"><label for="rh-aud-' + k + '">Auditorium</label>'
                         + '<input id="rh-aud-' + k + '" class="rh-aud" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1–14" value="' + escapeHtml(d.aud) + '">'
                         + '<p class="rh-error rh-aud-error" role="alert"></p></div>'
-                        + timeHtml(k, 'start', 'Start Time', d.start) + timeHtml(k, 'end', 'End Time', d.end)
+                        + timeHtml(k, 'start', 'Start Time', d.start) + (isEvent ? timeHtml(k, 'end', 'End Time', d.end)
+                            : movie ? '<p class="rh-hint">It ends ' + movie.length + ' minutes after the start, the movie’s length.</p>' : '')
                         + (e.saved && d.servers ? '<p class="rh-hint">A new auditorium keeps each server’s rows that it has too.</p>' : '');
                 }
                 body += '<p class="rh-error" data-entry-error role="alert"></p>'
@@ -472,6 +487,7 @@
         // --- Typing and tapping ---
         listEl.addEventListener('input', ev => {
             const { box, e } = entryOf(ev.target);
+            if (e && ev.target.matches('.rh-name')) { e.draft.name = ev.target.value; clearInvalid(box); return; }
             if (!e || !ev.target.matches('.rh-aud')) return;
             clearInvalid(box);
             // Digits only
@@ -487,7 +503,7 @@
             const t = ev.target.closest('[data-time]');
             if (t && ev.target.matches('.rh-h')) e.draft[t.dataset.time].h = ev.target.value;
             if (t && ev.target.matches('.rh-m')) e.draft[t.dataset.time].m = ev.target.value;
-            if (ev.target.matches('.rh-movie')) e.draft.movie = ev.target.value;
+            if (ev.target.matches('.rh-movie')) { e.draft.movie = ev.target.value; draw(); boxOf(e).querySelector('.rh-movie').focus(); }
             if (ev.target.matches('.rh-lcmode')) { e.draft.mode = ev.target.value; draw(); boxOf(e).querySelector('.rh-lcmode').focus(); }
         });
         listEl.addEventListener('click', ev => {
@@ -549,10 +565,13 @@
                 return [p.querySelector(d[t].h ? '.rh-m' : '.rh-h'), 'Please pick the ' + what + '.'];
             };
             if (e.kind === 'lastCall') return d.mode === 'manual' ? timeProblem('time', 'last call time') : null;
-            if (!d.movie) return [box.querySelector('.rh-movie'), 'Please pick the movie.'];
+            if (!d.movie) return [box.querySelector('.rh-movie'), 'Please pick the movie, or Event.'];
+            const isEvent = d.movie === EVENT;
+            if (isEvent && !d.name.trim()) return [box.querySelector('.rh-name'), 'Please enter the event’s name.'];
             if (!audOf(d.aud)) return [box.querySelector('.rh-aud'), 'Please enter an auditorium from 1 to 14.'];
-            const t = timeProblem('start', 'start time') || timeProblem('end', 'end time');
+            const t = timeProblem('start', 'start time') || (isEvent && timeProblem('end', 'end time'));
             if (t) return t;
+            if (!isEvent) return null;
             if (moment(day, timeOf(d.end)) <= moment(day, timeOf(d.start))) return [box.querySelector('[data-time="end"] .rh-h'), 'The end time has to be after the start time.'];
             return null;
         }

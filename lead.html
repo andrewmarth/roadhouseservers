@@ -106,6 +106,7 @@
         .fp-row .rh-server option { font-style: normal; font-weight: normal; color: var(--text); background: var(--panel); }
 
         .rh-sum { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; }
+        .rh-sum-movie { font-weight: bold; }
         .rh-sum-main { font-family: 'Oswald', sans-serif; font-size: 1.4rem; line-height: 1.25; text-transform: uppercase; }
         .rh-sum-sub { color: var(--muted); }
         .rh-sum-tag { align-self: flex-start; margin-top: 6px; padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #111; font-size: 0.82rem; font-weight: bold; }
@@ -234,9 +235,11 @@
         const timeOf = t => (t.h && t.m !== '' && t.ap ? pad((Number(t.h) % 12) + (t.ap === 'PM' ? 12 : 0)) + ':' + t.m : null);
         const pickerOf = hhmm => { const [h, m] = hhmm.split(':').map(Number); return { h: String((h % 12) || 12), m: pad(m), ap: h >= 12 ? 'PM' : 'AM' }; };
         const clockOf = t => clock(moment(day, timeOf(t)));
+        // The movie (or event) under a showing's times (none on older showings)
+        const titleHtml = d => (d.title ? '<p class="rh-sum-movie">' + escapeHtml(d.title) + (d.event ? ' (Event)' : '') + '</p>' : '');
         const serverName = id => (servers.find(s => s.id === id) || {}).name || 'Removed server';
         const formOf = s => (s.kind === 'restroom' ? { time: pickerOf(s.time), server: s.server }
-            : { aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last,
+            : { aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, title: s.title || '', event: !!s.event,
                 assignments: s.assignments.map(a => ({ server: a.server, rows: [...a.rows] })) });
         // What a save sends: a restroom check, or a showing's servers and rows
         const changeOf = (e, d) => (e.kind === 'restroom' ? { item: { id: e.id, kind: 'restroom', time: timeOf(d.time), server: d.server } }
@@ -305,7 +308,7 @@
                 if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (timeOf(d.time) ? '<p class="rh-sum-main">' + clockOf(d.time) + '</p>' : '<p class="rh-sum-sub">Not set</p>') + '</div>';
                 else if (e.kind === 'restroom') body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.time) + '</p><p class="rh-sum-sub">' + escapeHtml(serverName(d.server)) + '</p></div>';
                 else {
-                    body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
+                    body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>' + titleHtml(d)
                         + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>'
                         + floorplanHtml(d, d) + logHtml(e.log);
                 }
@@ -314,7 +317,7 @@
                 if (e.kind === 'restroom') {
                     body = timeHtml(k, 'time', 'Time', d.time) + '<div class="field"><span class="rh-label">Server</span>' + serverSelect(d.server, 'Pick a server', 'Server for this restroom check') + '</div>';
                 } else {
-                    body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>'
+                    body = '<div class="rh-sum"><p class="rh-sum-main">' + clockOf(d.start) + ' – ' + clockOf(d.end) + '</p>' + titleHtml(d)
                         + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>'
                         + floorplanHtml(d, e.saved);
                 }
