@@ -193,18 +193,19 @@
 
         // One card for the whole section: who has cleared it on their dashboard and who hasn't. It's cleared once every
         // server on it has. A Theater Open clears itself 15 minutes after the start, as it does for them, servers or not.
-        // A showing with no servers is cleared here (here: true), with a button like theirs.
+        // A Drop or Pick Up can also be marked completed here (here: when; a button like theirs): it leaves this screen,
+        // and each server who hasn't done it still has it on their own dashboard, with a note. Theater Open has no button.
+        const MARKABLE = ['drop', 'pickup'];
         function itemOf(s, step, n, now) {
             const people = s.kind === 'restroom' ? (s.name ? [{ name: s.name, done: s.done }] : []) : s.assignments;
-            const here = s.kind === 'show' && !people.length;
             const auto = !!step.autoDone && now >= step.autoDone(s);
             const cleared = people.filter(p => auto || p.done[step.key]), yet = people.filter(p => !auto && !p.done[step.key]);
-            const doneAt = auto ? step.autoDone(s)
-                : here ? (s.done[step.key] ? Date.parse(s.done[step.key]) : 0)
-                : people.length && !yet.length ? Math.max(...people.map(p => Date.parse(p.done[step.key]))) : 0;
-            return { s, step, n, at: step.at(s), people, cleared, yet, done: doneAt, auto, here };
+            const here = s.kind === 'show' && !auto && (!people.length || yet.length) && s.done[step.key] ? Date.parse(s.done[step.key]) : 0;
+            const doneAt = auto ? step.autoDone(s) : here
+                || (people.length && !yet.length ? Math.max(...people.map(p => Date.parse(p.done[step.key]))) : 0);
+            return { s, step, n, at: step.at(s), people, cleared, yet, done: doneAt, auto, here, markable: s.kind === 'show' && MARKABLE.includes(step.key) };
         }
-        function stepHtml({ s, step, at, people, cleared, yet, done, auto, here }, now) {
+        function stepHtml({ s, step, at, people, cleared, yet, done, auto, here, markable }, now) {
             const [green, yellow, red] = step.turns(s);
             const color = done ? 'done' : now < green ? 'gray' : now < yellow ? 'green' : now < red ? 'yellow' : 'red';
             const names = list => list.map(p => escapeHtml(p.name)).join(', ');
@@ -220,9 +221,9 @@
                 + (s.kind === 'restroom' ? '' : '<span class="step-show">' + (s.title ? escapeHtml(s.title) + ' · ' : 'Movie ') + clock(s.startMs) + ' – ' + clock(s.endMs) + '</span>')
                 + (note ? '<p class="step-warn">' + BELL + escapeHtml(note) + '</p>' : '')
                 + (!done && color === 'gray' ? '<p class="step-wait">' + step.waiting(at - now) + '</p>' : '')
-                + (!done && color !== 'gray' && here ? '<button type="button" class="step-btn"' + data + '>' + CHECK + step.button + '</button>' : '')
-                + (!done ? '' : '<div class="step-done-row"><p class="step-wait">' + (auto ? 'Cleared automatically at ' : here ? 'Cleared here at ' : 'Cleared at ') + clock(done) + '</p>'
-                    + (here && !auto ? '<button type="button" class="step-undo"' + data + ' aria-label="Undo ' + escapeHtml(step.name + ', Auditorium ' + s.auditorium) + '">' + UNDO + 'Undo</button>' : '') + '</div>')
+                + (!done && color !== 'gray' && markable ? '<button type="button" class="step-btn"' + data + '>' + CHECK + step.button + '</button>' : '')
+                + (!done ? '' : '<div class="step-done-row"><p class="step-wait">' + (auto ? 'Cleared automatically at ' : here ? 'Marked completed here at ' : 'Cleared at ') + clock(done) + '</p>'
+                    + (here && markable ? '<button type="button" class="step-undo"' + data + ' aria-label="Undo ' + escapeHtml(step.name + ', Auditorium ' + s.auditorium) + '">' + UNDO + 'Undo</button>' : '') + '</div>')
                 + '<div class="step-who">' + who + '</div></div></li>';
         }
 
@@ -308,10 +309,7 @@
         const confirmBox = document.getElementById('step-confirm');
         const confirmOk = document.getElementById('step-ok');
         const confirmMessage = confirmBox.querySelector('.confirm-message');
-        const ERRORS = {
-            has_servers: 'Servers were just assigned to this showing, so they clear it on their own dashboards.',
-            not_found: 'This showing was changed or removed.',
-        };
+        const ERRORS = { not_found: 'This showing was changed or removed.' };
         let pending = null;
         function openConfirm(showId, key, undo) {
             const s = state && state.shows.find(x => x.id === showId);
@@ -320,7 +318,8 @@
             pending = { showId, key, undo };
             document.getElementById('step-confirm-title').textContent = undo ? 'Undo ' + step.name + '?' : step.confirm;
             document.getElementById('step-confirm-text').textContent = 'Auditorium ' + s.auditorium + '. '
-                + (undo ? step.name + ' moves back to the list and is no longer marked done.' : step.name + ' moves to Completed.');
+                + (undo ? step.name + ' moves back to the list and is no longer marked done.'
+                    : step.name + ' moves to Completed here.' + (s.assignments.length ? ' Each server who hasn’t completed it still has it on their own dashboard, marked as completed from the server station.' : ''));
             document.getElementById('step-ok-text').textContent = undo ? 'Undo' : 'Confirm';
             confirmMessage.textContent = '';
             confirmOk.disabled = false;

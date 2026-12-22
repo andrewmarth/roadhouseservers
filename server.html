@@ -346,6 +346,8 @@
             const label = escapeHtml(step.name + ', ' + whereOf(s));
             const note = !done && step.note ? step.note(s) : '';
             let more = note ? '<p class="step-warn">' + BELL + escapeHtml(note) + '</p>' : '';
+            // (a Drop or Pick Up marked completed on a server station screen: still theirs to complete)
+            if (!done && s.marked && s.marked[step.key]) more += '<p class="step-warn">' + CHECK + 'Someone marked this as completed from the server station</p>';
             if (auto) more += '<div class="step-done-row"><p class="step-done">' + CHECK + 'Completed automatically at ' + clock(done) + '</p></div>';
             else if (done) {
                 more += '<div class="step-done-row"><p class="step-done">' + CHECK + 'Done at ' + clock(done) + '</p>'

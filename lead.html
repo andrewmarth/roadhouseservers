@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lead Dashboard | Roadhouse Servers</title>
+    <title>Floorplans | Roadhouse Servers</title>
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#000000">
     <!-- Installable app: manifest, icons, iPhone home-screen settings and the service worker -->
@@ -156,7 +156,7 @@
             <div class="card-head">
                 <div>
                     <span class="card-eyebrow">Server Lead</span>
-                    <h2>Floorplan</h2>
+                    <h2>Floorplans</h2>
                 </div>
             </div>
             <p class="now-line">Tap a row to pick its server, then save. Add the restroom checks below. Managers set the showtimes; each server sees only their own rows.</p>
@@ -359,7 +359,8 @@
             const keep = e => (e && e.editing ? e : null);
             const lastCall = keep(old.find(e => e.kind === 'lastCall')) || { id: '', kind: 'lastCall', draft: copy(lc), editing: false };
             lastCall.saved = lc;
-            const saved = (json.shows || []).map(s => {
+            // (a showing removed on the Showtime Dashboard isn't here until it's restored)
+            const saved = (json.shows || []).filter(s => !s.removed).map(s => {
                 const was = old.find(e => e.id === s.id);
                 const e = keep(was) || { id: s.id, kind: s.kind, draft: formOf(s), editing: false };
                 e.saved = formOf(s);

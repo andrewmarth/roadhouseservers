@@ -98,6 +98,10 @@
         .rh-confirm { font-weight: bold; }
         .rh-sum-movie { font-weight: bold; }
         .rh-sum-tag.is-web { background: var(--raised); color: var(--text); }
+        /* A removed showing: kept in its place, grayed out, with Restore */
+        .rh-entry.is-removed { border-style: dashed; }
+        .rh-entry.is-removed .rh-sum, .rh-entry.is-removed .rh-entry-head > span:first-child { opacity: 0.45; }
+        .rh-sum-tag.is-removed { background: var(--raised); color: var(--muted); }
 
         /* --- The movie list: each movie's length and early out --- */
         .mv-card { margin-bottom: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
@@ -206,11 +210,11 @@
         <section class="main-card">
             <div class="card-head">
                 <div>
-                    <span class="card-eyebrow">Manager</span>
+                    <span class="card-eyebrow" id="role-eyebrow">Manager</span>
                     <h2>Showtime Dashboard</h2>
                 </div>
             </div>
-            <p class="now-line">Every showing for the day, and last call. Showings come from the theater’s website by themselves (at 6 AM, then every hour): they follow the website, and each ends at its start plus its movie’s length. Add any other showing by hand. The latest showing in each auditorium is its last of the night. Server leads assign the rows on the Lead Dashboard.</p>
+            <p class="now-line">Every showing for the day, and last call. Showings come from the theater’s website by themselves (at 6 AM, then every hour): they follow the website, and each ends at its start plus its movie’s length. Add any other showing by hand. The latest showing in each auditorium is its last of the night. Server leads assign the rows on Floorplans. A removed showing stays here, grayed out, until it’s restored.</p>
             <details class="mv-card" id="movies-card">
                 <summary><span id="movies-title">Movies</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
                 <div class="mv-body">
@@ -247,6 +251,7 @@
         const PLUS = icon('<path d="M12 5v14"/><path d="M5 12h14"/>');
         const CAUTION = icon('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>');
         const EDIT = icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
+        const RESTORE = icon('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>');
         const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const ERRORS = {
@@ -279,6 +284,7 @@
         const dayEl = document.getElementById('day');
         let servers = [];   // [{ id, name }]: the SERVER accounts, by name
         let movies = [];    // [{ title, length, early, runtime }]: the saved movie list, by title
+        let canEditMovies = true;   // (managers; server leads only pick from the list)
         // Last call, then each showing: { id, kind ('lastCall' or 'show'), saved (the saved
         // values in the form's shape; null: not saved yet), draft (the form's values), editing, removing }
         let entries = [];
@@ -307,7 +313,7 @@
         // (how many servers have rows in it: for the summary)
         const EVENT = '__event__';   // the movie list's "Event" choice: not a movie, so it has a name and an end time
         const formOf = s => ({ movie: s.event ? EVENT : s.title || '', name: s.event ? s.title : '', aud: String(s.auditorium), start: pickerOf(s.start), end: pickerOf(s.end), last: s.last, servers: s.assignments.length,
-            imported: s.imported, early: s.early || 0 });
+            imported: s.imported, removed: !!s.removed, early: s.early || 0 });
         const itemOf = (e, d) => (d.movie === EVENT ? { id: e.id, event: true, name: d.name.trim(), auditorium: audOf(d.aud), start: timeOf(d.start), end: timeOf(d.end) }
             : { id: e.id, title: d.movie, auditorium: audOf(d.aud), start: timeOf(d.start) });
         const changed = e => e.editing && JSON.stringify({ ...e.draft, servers: 0 }) !== JSON.stringify({ ...(e.saved || blankDraft(e.kind)), servers: 0 });
@@ -388,16 +394,18 @@
         };
         function entryHtml(e, k, title) {
             let head = '';
-            if (!e.editing && !e.removing) {
+            if (!e.editing && !e.removing && e.saved && e.saved.removed) {
+                head = '<span class="rh-head-actions"><button type="button" class="rh-edit" data-restore aria-label="Restore ' + escapeHtml(title) + '">' + RESTORE + 'Restore</button></span>';
+            } else if (!e.editing && !e.removing) {
                 head = '<span class="rh-head-actions">' + (e.saved && e.saved.imported ? '' : '<button type="button" class="rh-edit" data-edit aria-label="Edit ' + escapeHtml(title) + '">' + EDIT + 'Edit</button>')
                     + (e.kind === 'lastCall' ? '' : '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>') + '</span>';
             } else if (e.editing && !e.saved) head = '<button type="button" class="rh-remove" data-remove aria-label="Remove ' + escapeHtml(title) + '">' + CLOSE + 'Remove</button>';
             let body;
             if (e.removing) {
-                body = '<p class="rh-confirm">Deleting this showtime will also delete all floorplan assignments.' + (e.saved.imported ? ' It won’t come back from the website.' : '') + '</p>'
+                body = '<p class="rh-confirm">Removing this showing takes it off Floorplans and the Server and Section Dashboards. It stays here, grayed out, with its floorplan saved: Restore brings it all back.</p>'
                     + '<p class="rh-error" data-entry-error role="alert"></p>'
                     + '<div class="rh-entry-actions"><button type="button" class="btn btn-secondary" data-keep>Keep It</button>'
-                    + '<button type="button" class="btn" data-remove-yes><span class="btn-spinner" aria-hidden="true"></span>Delete Showtime</button></div>';
+                    + '<button type="button" class="btn" data-remove-yes><span class="btn-spinner" aria-hidden="true"></span>Remove Showing</button></div>';
             } else if (!e.editing) {
                 const d = e.saved;
                 if (e.kind === 'lastCall') body = '<div class="rh-sum">' + (lastCallShown ? '<p class="rh-sum-main">' + clock(moment(day, lastCallShown)) + '</p>' : '')
@@ -408,7 +416,9 @@
                         + (d.early ? '<p class="rh-sum-sub">Gets out ' + d.early + ' min early, so it drops ' + d.early + ' min sooner</p>' : '')
                         + '<p class="rh-sum-sub">' + (d.servers ? d.servers + (d.servers === 1 ? ' server has' : ' servers have') + ' rows' : 'No rows assigned yet') + '</p>'
                         + (d.imported ? '<p class="rh-sum-tag is-web">From the website</p>' : '')
-                        + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '') + '</div>';
+                        + (d.last ? '<p class="rh-sum-tag">Last showing of the night</p>' : '')
+                        + (d.removed ? '<p class="rh-sum-tag is-removed">Removed</p>' : '') + '</div>'
+                        + (d.removed ? '<p class="rh-error" data-entry-error role="alert"></p>' : '');
                 }
             } else {
                 const d = e.draft;
@@ -425,7 +435,7 @@
                         + '<select id="rh-movie-' + k + '" class="rh-movie"><option value="">Pick the movie</option>'
                         + '<option value="' + EVENT + '"' + (isEvent ? ' selected' : '') + '>Event</option>'
                         + names.map(n => '<option' + (n === d.movie ? ' selected' : '') + '>' + escapeHtml(n) + '</option>').join('') + '</select>'
-                        + '<p class="rh-hint" style="margin-top: 8px">' + (isEvent ? 'Not a movie: give it a name and an end time.' : 'Not in the list? Add it under Movies at the top, or pick Event.') + '</p></div>'
+                        + '<p class="rh-hint" style="margin-top: 8px">' + (isEvent ? 'Not a movie: give it a name and an end time.' : canEditMovies ? 'Not in the list? Add it under Movies at the top, or pick Event.' : 'Not in the list? A manager adds it to the movie list, or pick Event.') + '</p></div>'
                         + (isEvent ? '<div class="field"><label for="rh-name-' + k + '">Event Name</label><input id="rh-name-' + k + '" class="rh-name" type="text" maxlength="100" autocomplete="off" placeholder="Birthday Party" value="' + escapeHtml(d.name) + '"></div>' : '')
                         + '<div class="field"><label for="rh-aud-' + k + '">Auditorium</label>'
                         + '<input id="rh-aud-' + k + '" class="rh-aud" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1–14" value="' + escapeHtml(d.aud) + '">'
@@ -439,7 +449,7 @@
                     + '<button type="button" class="btn" data-save><span class="btn-spinner" aria-hidden="true"></span>Save '
                     + (e.kind === 'lastCall' ? 'Last Call' : 'Showtime') + '</button></div>';
             }
-            return '<fieldset class="rh-entry' + (e.editing ? ' is-editing' : '') + '" data-k="' + k + '"><legend class="sr-only">' + escapeHtml(title) + '</legend>'
+            return '<fieldset class="rh-entry' + (e.editing ? ' is-editing' : '') + (!e.editing && !e.removing && e.saved && e.saved.removed ? ' is-removed' : '') + '" data-k="' + k + '"><legend class="sr-only">' + escapeHtml(title) + '</legend>'
                 + '<div class="rh-entry-head"><span>' + escapeHtml(title) + '</span>' + head + '</div>' + body + '</fieldset>';
         }
         // Last call, then a section per auditorium (its showings by start time) and new showings not saved yet. Saved
@@ -541,6 +551,7 @@
             }
             if (ev.target.closest('[data-keep]')) { e.removing = false; draw(); }
             if (ev.target.closest('[data-remove-yes]')) save(e, ev.target.closest('.btn'), { removeId: e.id });
+            if (ev.target.closest('[data-restore]')) save(e, ev.target.closest('[data-restore]'), { restoreId: e.id });
             if (ev.target.closest('[data-save]')) {
                 const p = problem(e, box);
                 if (p) {
@@ -587,10 +598,9 @@
                 // (the saved one: by its new ID if it was new)
                 if (change.item && !target.id) target.id = json.shows[json.shows.length - 1].id;
                 Object.assign(target, { editing: false, removing: false });
-                if (change.removeId) entries.splice(entries.indexOf(target), 1);
                 apply(json);
                 draw();
-                const moved = change.removeId ? null : entries.find(e => (target.id ? e.id === target.id : e === target));
+                const moved = change.removeId || change.restoreId ? null : entries.find(e => (target.id ? e.id === target.id : e === target));
                 if (moved && boxOf(moved)) boxOf(moved).scrollIntoView({ block: 'center', behavior: 'smooth' });
             } catch (err) {
                 console.error(err);
@@ -646,10 +656,11 @@
                 currentUser = user;
                 try {
                     const [json, list] = await Promise.all([api({ action: 'roadhouseSchedule', day }), api({ action: 'roadhouseMovies' })]);
-                    if (list.ok) { movies = list.movies; drawMovies(); }
+                    // (server leads pick from the movie list; only managers see and edit it)
+                    if (list.ok) { movies = list.movies; canEditMovies = !!list.canEdit; document.getElementById('movies-card').hidden = !canEditMovies; if (!canEditMovies) document.getElementById('role-eyebrow').textContent = 'Server Lead'; drawMovies(); }
                     if (json.ok) { apply(json); draw(); }
                     else if (json.error === 'not_found') { location.replace('/login'); return; }
-                    else if (json.error === 'not_allowed') listEl.innerHTML = '<p class="lead-message">This page is only for managers. <a href="/">Back home</a></p>';
+                    else if (json.error === 'not_allowed') listEl.innerHTML = '<p class="lead-message">This page is only for managers and server leads. <a href="/">Back home</a></p>';
                     else throw json;
                 } catch (err) {
                     console.error(err);
