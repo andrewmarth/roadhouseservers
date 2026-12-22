@@ -84,6 +84,15 @@
         }
         @keyframes rise { to { opacity: 1; transform: none; } }
 
+        /* The Section Dashboard's way in: small, under the sign-in card */
+        .station-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: 420px; padding: 12px 18px;
+            border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; text-align: left; }
+        .station-card > span { display: grid; gap: 2px; }
+        .station-eyebrow { font-size: 0.78rem; color: var(--muted); }
+        .station-title { font-family: 'Oswald', sans-serif; font-size: 0.95rem; letter-spacing: 1px; text-transform: uppercase; }
+        .station-card svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--gold); }
+        @media (hover: hover) { .station-card:hover { border-color: var(--gold); } }
+
         .eyebrow { display: block; font-family: 'Oswald', sans-serif; font-size: 0.95rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 6px; }
 
         .card h1 { font-size: 2.4rem; line-height: 1.05; margin-bottom: 8px; }
@@ -297,6 +306,12 @@
             </form>
         </main>
 
+        <!-- The Section Dashboard, for a screen at a server station (once a day); in that sign-in, the way back -->
+        <a class="station-card" id="station-card" href="/login?station=1">
+            <span><span class="station-eyebrow">Server station screen</span><span class="station-title">Open a Section Dashboard</span></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+
         <div id="recaptcha-container"></div>
 
     </div>
@@ -319,6 +334,40 @@
         const stepName = document.getElementById('step-name');
         const nameMsg = document.getElementById('name-message');
         const nameBtn = document.getElementById('name-btn');
+
+        // ?station=1: signing in a server station screen for the Section Dashboard. The sign-in is swapped for a station
+        // pass (kept on this screen until 6 AM) and then ended, so the person's own account isn't left open here.
+        const STATION = new URLSearchParams(location.search).has('station');
+        let endSignIn = null;   // signs out (set once Firebase has loaded)
+        if (STATION) {
+            card.querySelector('.eyebrow').textContent = 'Section Dashboard';
+            stepPhone.querySelector('.lead').textContent = 'Sign in once to open the Section Dashboard on this screen. Your own account won’t stay signed in here: the screen keeps only the dashboard, until 6 AM.';
+            const back = document.getElementById('station-card');
+            back.href = '/login';
+            back.querySelector('.station-eyebrow').textContent = 'Not a server station?';
+            back.querySelector('.station-title').textContent = 'Sign in to your own account';
+        }
+        async function openStation(user) {
+            let json = null;
+            try {
+                json = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ idToken: await user.getIdToken(), action: 'openRoadhouseStation' }),
+                }).then(r => r.json());
+            } catch (err) { console.error(err); }
+            await endSignIn();
+            if (json && json.ok) {
+                localStorage.setItem('rhStation', JSON.stringify({ pass: json.pass, expires: json.expires }));
+                location.replace('/station');
+                return false;
+            }
+            showStep(stepPhone);
+            setLoading(verifyBtn, false);
+            setMessage(stepPhone, phoneMsg, json && ['not_found', 'not_allowed'].includes(json.error)
+                ? 'Only servers, server leads and managers can open the Section Dashboard.' : 'Something went wrong. Please try again.');
+            return true;
+        }
 
         const digitsOnly = s => s.replace(/\D/g, '');
         const formatUS = d => !d ? '' : d.length < 4 ? `(${d}` : d.length < 7 ? `(${d.slice(0, 3)}) ${d.slice(3)}` : `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`;
@@ -386,7 +435,9 @@
         }
 
         // After signing in: a phone number that isn't in the ACCOUNT LIST yet goes to sign-up; everyone else to nextPage()
+        // (returns true when it stays on this page)
         async function goAfterSignIn(user) {
+            if (STATION) return openStation(user);
             let isNew = false;
             if (API_URL) {
                 try {
@@ -429,14 +480,15 @@
 
         async function startSignIn() {
             const { initializeApp } = await import(`${FIREBASE_SDK}/firebase-app.js`);
-            const { getAuth, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
+            const { getAuth, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut } = await import(`${FIREBASE_SDK}/firebase-auth.js`);
 
             const auth = getAuth(initializeApp(firebaseConfig));
+            endSignIn = () => signOut(auth).catch(err => console.error(err));
             auth.useDeviceLanguage();
 
             // Already signed in? Go straight back to the page they came from (or the home page).
             let leaving = false;
-            onAuthStateChanged(auth, user => { if (user && !leaving) { leaving = true; goAfterSignIn(user); } });
+            onAuthStateChanged(auth, async user => { if (user && !leaving) { leaving = true; if (await goAfterSignIn(user)) leaving = false; } });
 
             let verifier = null;
             let confirmation = null;

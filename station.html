@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Section Dashboard | Roadhouse Servers</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&family=Roboto+Slab:wght@400;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/site.css">
+    <style>
+        /* A screen at a server station: one section's cards for everyone on them, no buttons on the cards, no account */
+        .st-page { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 18px 24px 28px; }
+        .st-bar { display: flex; align-items: center; gap: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+        .st-bar img { height: 40px; width: auto; }
+        .st-section { flex: 1; min-width: 0; font-family: 'Oswald', sans-serif; font-size: 2rem; font-weight: 500; line-height: 1.1; text-transform: uppercase; letter-spacing: 1px; }
+        .st-section small { display: block; font-family: 'Roboto Slab', serif; font-size: 0.9rem; text-transform: none; letter-spacing: 0; color: var(--muted); }
+        .st-clock { font-family: 'Oswald', sans-serif; font-size: 2rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--gold); white-space: nowrap; }
+        .st-switch { padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--text);
+            font-family: 'Oswald', sans-serif; font-size: 0.9rem; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+        @media (hover: hover) { .st-switch:hover { border-color: var(--gold); } }
+        .st-bar [hidden] { display: none; }
+        .st-message { margin: 60px auto 0; max-width: 520px; text-align: center; }
+        .st-message h1 { font-family: 'Oswald', sans-serif; font-size: 2rem; text-transform: uppercase; margin-bottom: 8px; }
+        .st-message p { color: var(--muted); margin-bottom: 20px; }
+        .st-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; max-width: 1100px; width: 100%; margin: 30px auto 0; }
+        .st-pick h1 { grid-column: 1 / -1; font-family: 'Oswald', sans-serif; font-size: 2rem; text-transform: uppercase; text-align: center; }
+        .st-pick button { display: grid; gap: 4px; padding: 28px 20px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); color: var(--text); cursor: pointer; text-align: center; }
+        .st-pick button b { font-family: 'Oswald', sans-serif; font-size: 1.8rem; font-weight: 500; text-transform: uppercase; }
+        .st-pick button span { color: var(--muted); }
+        @media (hover: hover) { .st-pick button:hover { border-color: var(--gold); } }
+        .st-lastcall { margin: 0; color: var(--muted); font-weight: 700; }
+        .st-lastcall:empty { display: none; }
+
+        /* --- Each card, as on the Server Dashboard: gray (not yet), green (now), yellow (late), red (very late), gray once cleared --- */
+        .steps { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+        .step {
+            --bg: var(--panel); --line: var(--line-strong); --ink: var(--text); --strong: var(--muted);
+            display: flex; gap: 14px; padding: 16px 18px 16px 16px; border: 1px solid var(--line); border-left-width: 6px; border-radius: 12px;
+            background: var(--bg); color: var(--ink); transition: background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease;
+        }
+        .step.is-green { --bg: #10261a; --line: #34a35a; --strong: #4cc475; }
+        .step.is-yellow { --bg: #2b2310; --line: #e0ac1f; --strong: #f2c443; }
+        .step.is-red { --bg: #2e1112; --line: var(--red); --strong: #ff5a5d; }
+        .step.is-done { --ink: var(--muted); }
+        .step-icon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); color: var(--strong); }
+        .step-icon svg { width: 21px; height: 21px; }
+        .step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .step-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+        .step-name { font-family: 'Oswald', sans-serif; font-size: 1.35rem; font-weight: 500; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.5px; }
+        .step-time { flex: 0 0 auto; font-family: 'Oswald', sans-serif; font-size: 1.35rem; font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--gold); }
+        .step.is-done .step-time { color: var(--muted); }
+        .step-where { margin-top: 3px; font-weight: 700; overflow-wrap: anywhere; }
+        .step-show { font-size: 0.85rem; color: var(--muted); }
+        .step-wait { margin-top: 8px; font-weight: 700; color: var(--muted); }
+        .step-warn { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 12px; border-radius: 999px; background: var(--gold); color: #111; font-size: 0.85rem; font-weight: 700; }
+        .step-warn svg { width: 15px; height: 15px; }
+        /* Who has cleared it on their own dashboard, and who hasn't */
+        .step-who { display: grid; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 0.92rem; }
+        .step-who p { margin: 0; }
+        .step-who b { font-family: 'Oswald', sans-serif; font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; }
+        .step-who .is-yet b { color: var(--strong); }
+        .step-who .is-cleared b { color: #4cc475; }
+        .step.is-done .step-who .is-cleared b { color: var(--muted); }
+        .step-who .is-none { font-weight: 700; color: var(--strong); }
+        .steps-clear { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-radius: 12px; background: var(--panel); font-weight: 700; color: var(--muted); }
+        .steps-clear svg { width: 18px; height: 18px; color: #4cc475; }
+        .completed-title { margin: 14px 0 12px; font-family: 'Oswald', sans-serif; font-size: 1.2rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+    </style>
+</head>
+<body>
+    <div class="st-page">
+        <div class="st-bar">
+            <img src="/icons/logo-white.png" alt="RoadHouse Cinemas" width="1077" height="439">
+            <p class="st-section" id="section-name">Section Dashboard</p>
+            <span class="st-clock" id="clock"></span>
+            <button type="button" class="st-switch" id="switch" hidden>Switch Section</button>
+        </div>
+        <div id="view"><p class="st-message">Loading…</p></div>
+    </div>
+
+    <script type="module">
+        import { API_URL } from '/firebase-config.js';
+
+        // --- Time: everything is Arizona time (MST all year, UTC-7). A day runs from 6 AM to 6 AM. ---
+        const AZ_OFFSET = 7 * 3600e3;
+        const DAY_START_HOUR = 6;
+        const MIN = 60000;
+        function moment(day, hhmm) {
+            const [h, m] = String(hhmm).split(':').map(Number);
+            return Date.parse(day + 'T00:00:00Z') + AZ_OFFSET + (h * 60 + m) * MIN + (h < DAY_START_HOUR ? 864e5 : 0);
+        }
+        const clock = ms => new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/Phoenix', hour: 'numeric', minute: '2-digit' });
+        function duration(ms) {
+            const n = Math.max(1, Math.ceil(ms / MIN));
+            const part = (v, word) => v + ' ' + word + (v === 1 ? '' : 's');
+            return n < 60 ? part(n, 'minute') : part(Math.floor(n / 60), 'hour') + (n % 60 ? ' ' + part(n % 60, 'minute') : '');
+        }
+        const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+        const CHECK = icon('<path d="M20 6 9 17l-5-5"/>');
+        const BELL = icon('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
+
+        // The sections: which auditoriums each one's screen shows (restroom checks show on every section)
+        const SECTIONS = {
+            a: { name: 'Section A', auds: [1, 2, 3], sub: 'Theaters 1, 2 and 3' },
+            b: { name: 'Section B', auds: [4, 5, 6], sub: 'Theaters 4, 5 and 6' },
+            ab: { name: 'Section A/B', auds: [1, 2, 3, 4, 5, 6], sub: 'Theaters 1–6' },
+            cde: { name: 'Section C/D/E', auds: [7, 8, 9, 10, 11, 12, 13, 14], sub: 'Theaters 7–14' },
+        };
+        // This screen's station pass (from signing in at /login?station=1; good until the next 6 AM) and its section
+        const passOf = () => { try { const p = JSON.parse(localStorage.getItem('rhStation') || 'null'); return p && Date.parse(p.expires) > Date.now() ? p : null; } catch { return null; } };
+        const sectionOf = () => SECTIONS[localStorage.getItem('rhStationSection')] ? localStorage.getItem('rhStationSection') : '';
+
+        // --- The steps, the same as on the Server Dashboard ---
+        const NEVER = Infinity;
+        let state = null;   // { day, lastCallMs, shows (all of today's, with startMs, endMs, outMs or atMs) }
+        const pastLastCall = s => state.lastCallMs !== null && s.endMs > state.lastCallMs;
+        const dropsAtLastCall = s => state.lastCallMs !== null && state.lastCallMs < s.outMs - 30 * MIN;
+        const OPEN = { key: 'open', name: 'Theater Open', icon: icon('<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/>'),
+            at: s => s.startMs - 30 * MIN, turns: s => [s.startMs - 30 * MIN, NEVER, NEVER], autoDone: s => s.startMs + 15 * MIN,
+            note: s => (pastLastCall(s) ? 'Tell guests about last call at ' + clock(state.lastCallMs) : ''),
+            waiting: ms => 'Theater opens in ' + duration(ms) };
+        const DROP = { key: 'drop', name: 'Drop', icon: icon('<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>'),
+            at: s => (dropsAtLastCall(s) ? state.lastCallMs : s.outMs - 30 * MIN),
+            turns: s => (dropsAtLastCall(s) ? [0, 10, 20].map(n => state.lastCallMs + n * MIN) : [s.outMs - 40 * MIN, s.outMs - 30 * MIN, s.outMs - 20 * MIN]),
+            waiting: ms => 'Drop in ' + duration(ms) };
+        // Pick Up: 5 minutes after the listed end, or 1 minute before the next showing's Theater Open in the same auditorium
+        const pickupAt = s => Math.min(s.endMs + 5 * MIN, ...state.shows
+            .filter(x => x.kind === 'show' && x.auditorium === s.auditorium && x.startMs > s.startMs).map(x => OPEN.at(x) - MIN));
+        const PICKUP = { key: 'pickup', name: 'Pick Up', icon: icon('<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'),
+            at: s => pickupAt(s), turns: s => [0, 5, 15].map(n => pickupAt(s) + n * MIN), waiting: ms => 'Pickup checks in ' + duration(ms) };
+        const RESET = { ...PICKUP, name: 'Reset Theater', icon: icon('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
+            turns: s => [pickupAt(s), NEVER, NEVER], waiting: ms => 'Reset theater in ' + duration(ms) };
+        const RESTROOM = { key: 'check', name: 'Restroom Check', icon: icon('<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>'),
+            at: s => s.atMs, turns: s => [0, 10, 20].map(n => s.atMs + n * MIN), waiting: ms => 'Restroom check in ' + duration(ms) };
+        const stepsOf = s => (s.kind === 'restroom' ? [RESTROOM] : [OPEN, DROP, s.last ? RESET : PICKUP]);
+        const STATE_TEXT = { gray: 'Coming up', green: 'Now', yellow: 'Running late', red: 'Late', done: 'Cleared' };
+
+        // One card for the whole section: who has cleared it on their dashboard and who hasn't. It's cleared once every
+        // server on it has (a Theater Open also clears itself 15 minutes after the start, as it does for them).
+        // A showing with no servers yet never clears.
+        function itemOf(s, step, n, now) {
+            const people = s.kind === 'restroom' ? (s.name ? [{ name: s.name, done: s.done }] : []) : s.assignments;
+            const auto = !!step.autoDone && now >= step.autoDone(s);
+            const cleared = people.filter(p => auto || p.done[step.key]), yet = people.filter(p => !auto && !p.done[step.key]);
+            const doneAt = people.length && !yet.length ? (auto ? step.autoDone(s) : Math.max(...people.map(p => Date.parse(p.done[step.key])))) : 0;
+            return { s, step, n, at: step.at(s), people, cleared, yet, done: doneAt, auto };
+        }
+        function stepHtml({ s, step, at, people, cleared, yet, done, auto }, now) {
+            const [green, yellow, red] = step.turns(s);
+            const color = done ? 'done' : now < green ? 'gray' : now < yellow ? 'green' : now < red ? 'yellow' : 'red';
+            const names = list => list.map(p => escapeHtml(p.name)).join(', ');
+            const note = !done && step.note ? step.note(s) : '';
+            const who = !people.length ? '<p class="is-none">No servers assigned</p>'
+                : (yet.length ? '<p class="is-yet"><b>Not yet:</b> ' + names(yet) + '</p>' : '')
+                + (cleared.length ? '<p class="is-cleared"><b>' + (auto ? 'Cleared automatically:' : 'Cleared:') + '</b> ' + names(cleared) + '</p>' : '');
+            return '<li class="step is-' + color + '"><span class="step-icon">' + step.icon + '</span><div class="step-body">'
+                + '<div class="step-top"><span class="step-name">' + step.name + '<span class="sr-only">, ' + STATE_TEXT[color] + '</span></span>'
+                + '<span class="step-time">' + clock(at) + '</span></div>'
+                + '<span class="step-where">' + (s.kind === 'restroom' ? 'Restrooms' : 'Auditorium ' + s.auditorium) + '</span>'
+                + (s.kind === 'restroom' ? '' : '<span class="step-show">' + (s.title ? escapeHtml(s.title) + ' · ' : 'Movie ') + clock(s.startMs) + ' – ' + clock(s.endMs) + '</span>')
+                + (note ? '<p class="step-warn">' + BELL + escapeHtml(note) + '</p>' : '')
+                + (!done && color === 'gray' ? '<p class="step-wait">' + step.waiting(at - now) + '</p>' : '')
+                + (done ? '<p class="step-wait">' + (auto ? 'Cleared automatically at ' : 'Cleared at ') + clock(done) + '</p>' : '')
+                + '<div class="step-who">' + who + '</div></div></li>';
+        }
+
+        // --- The screen: signed out, picking a section, or the section's cards ---
+        const viewEl = document.getElementById('view');
+        const sectionEl = document.getElementById('section-name');
+        const switchBtn = document.getElementById('switch');
+        let lastHtml = '';
+        const setView = html => { if (html !== lastHtml) { viewEl.innerHTML = html; lastHtml = html; } };
+
+        function signedOut(text) {
+            localStorage.removeItem('rhStation');
+            localStorage.removeItem('rhStationSection');   // (the section is picked again with each day's sign-in)
+            state = null;
+            sectionEl.textContent = 'Section Dashboard';
+            switchBtn.hidden = true;
+            setView('<div class="st-message"><h1>Sign in to start</h1><p>' + escapeHtml(text) + '</p>'
+                + '<a class="btn" href="/login?station=1">Sign In</a></div>');
+        }
+        function picker() {
+            sectionEl.textContent = 'Section Dashboard';
+            switchBtn.hidden = true;
+            setView('<div class="st-pick"><h1>Which section is this screen for?</h1>'
+                + Object.entries(SECTIONS).map(([k, x]) => '<button type="button" data-section="' + k + '"><b>' + x.name + '</b><span>' + x.sub + '</span></button>').join('') + '</div>');
+        }
+        function render() {
+            const now = Date.now();
+            document.getElementById('clock').textContent = clock(now);
+            if (!passOf()) { signedOut('Any server, server lead or manager signs in once a day. Their own account doesn’t stay signed in on this screen.'); return; }
+            const key = sectionOf();
+            if (!key) { picker(); return; }
+            const sec = SECTIONS[key];
+            sectionEl.innerHTML = escapeHtml(sec.name) + '<small>' + sec.sub + (state && state.lastCallMs !== null ? ' · Last call ' + clock(state.lastCallMs) : '') + '</small>';
+            switchBtn.hidden = false;
+            if (!state) { setView('<p class="st-message">Loading…</p>'); return; }
+            const items = [];
+            state.shows.filter(s => s.kind === 'restroom' || sec.auds.includes(s.auditorium))
+                .forEach(s => stepsOf(s).forEach((step, n) => items.push(itemOf(s, step, n, now))));
+            const order = (a, b) => (a.at - b.at) || ((a.s.auditorium || 0) - (b.s.auditorium || 0)) || (a.n - b.n);
+            const active = items.filter(i => !i.done).sort(order), done = items.filter(i => i.done).sort(order);
+            setView(!items.length ? '<p class="steps-clear">No showings in ' + escapeHtml(sec.name) + ' today.</p>'
+                : (active.length ? '<ul class="steps">' + active.map(i => stepHtml(i, now)).join('') + '</ul>' : '<p class="steps-clear">' + CHECK + 'All cleared for today’s showings.</p>')
+                + (done.length ? '<h2 class="completed-title">Completed</h2><ul class="steps">' + done.map(i => stepHtml(i, now)).join('') + '</ul>' : ''));
+        }
+
+        // Today's schedule (every server's cards), every 15 seconds; the colors are checked every 5
+        async function refresh() {
+            const p = passOf();
+            if (!p || !API_URL) { render(); return; }
+            try {
+                const json = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'roadhouseStation', pass: p.pass }) }).then(r => r.json());
+                if (json.ok) {
+                    const day = json.day;
+                    state = { day, lastCallMs: json.lastCall ? moment(day, json.lastCall) : null,
+                        shows: json.shows.map(s => (s.kind === 'restroom' ? { ...s, atMs: moment(day, s.time) }
+                            : { ...s, startMs: moment(day, s.start), endMs: moment(day, s.end), outMs: moment(day, s.end) - (s.early || 0) * MIN })) };
+                } else if (json.error === 'station_expired') { signedOut('This screen’s sign-in ended at 6 AM. Any server, server lead or manager signs in again for today.'); return; }
+            } catch (err) { console.error(err); }   // (offline: the last copy stays up, tried again next time)
+            render();
+        }
+
+        viewEl.addEventListener('click', ev => {
+            const b = ev.target.closest('[data-section]');
+            if (!b) return;
+            localStorage.setItem('rhStationSection', b.dataset.section);
+            render();
+        });
+        switchBtn.addEventListener('click', () => { localStorage.removeItem('rhStationSection'); render(); });
+
+        render();
+        refresh();
+        setInterval(render, 5000);
+        setInterval(refresh, 15000);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+    </script>
+</body>
+</html>
