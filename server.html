@@ -273,9 +273,8 @@
             turns: s => (dropsAtLastCall(s) ? [0, 10, 20].map(n => state.lastCallMs + n * MIN) : [s.outMs - 40 * MIN, s.outMs - 30 * MIN, s.outMs - 20 * MIN]),
             waiting: ms => 'Drop in ' + duration(ms), button: 'Theater has been dropped', confirm: 'Has the theater been dropped?' };
         // Pick Up is 5 minutes after the listed end (getting out early doesn't move it), or 1 minute before the next showing's Theater Open in the same auditorium
-        // when that comes sooner (so it's always listed first); its colors follow that time
-        const pickupAt = s => Math.min(s.endMs + 5 * MIN, ...state.shows
-            .filter(x => x.kind === 'show' && x.auditorium === s.auditorium && x.startMs > s.startMs).map(x => OPEN.at(x) - MIN));
+        // (whoever is on it: guests come in either way) when that comes sooner; its colors follow that time
+        const pickupAt = s => Math.min(s.endMs + 5 * MIN, ...(s.nextStartMs ? [s.nextStartMs - 31 * MIN] : []));
         const PICKUP = { key: 'pickup', name: 'Pick Up', icon: icon('<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'),
             at: s => pickupAt(s), turns: s => [0, 5, 15].map(n => pickupAt(s) + n * MIN),
             waiting: ms => 'Pickup checks in ' + duration(ms), button: 'Checks have been picked up', confirm: 'Have the checks been picked up?' };
@@ -324,7 +323,8 @@
             const day = json.day;
             state = { day, lastCall: json.lastCall || '', lastCallMs: json.lastCall ? moment(day, json.lastCall) : null,
                 shows: (json.shows || []).map(s => (s.kind === 'restroom' ? { ...s, atMs: moment(day, s.time) }
-                    : { ...s, startMs: moment(day, s.start), endMs: moment(day, s.end), outMs: moment(day, s.end) - (s.early || 0) * MIN })) };
+                    : { ...s, startMs: moment(day, s.start), endMs: moment(day, s.end), outMs: moment(day, s.end) - (s.early || 0) * MIN,
+                        nextStartMs: s.nextStart ? moment(day, s.nextStart) : 0 })) };
         }
 
         // --- The card ---
