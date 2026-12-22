@@ -331,6 +331,14 @@
         <script>
             // The Section Dashboard sign-in (?station=1) looks set apart (gold, with a banner) so no one mistakes it for signing in to their account.
             // (set here, before the page shows, so it never flashes the regular look)
+            // ?temp=1 (Login on the Section Dashboard's picker): a server lead or manager signs in for a few minutes
+            if (new URLSearchParams(location.search).has('temp')) {
+                document.querySelector('#step-phone .lead').textContent = 'For server leads and managers. You’re signed out after 5 minutes without a tap, and the screen goes back to the Section Dashboard.';
+                const back = document.getElementById('station-card');
+                back.href = '/station';
+                back.querySelector('.station-eyebrow').textContent = 'Not signing in?';
+                back.querySelector('.station-title').textContent = 'Back to the Section Dashboard';
+            }
             if (new URLSearchParams(location.search).has('station')) {
                 document.body.classList.add('is-station');
                 document.querySelector('#card .eyebrow').textContent = 'Section Dashboard';
@@ -348,7 +356,7 @@
     </div>
 
     <script type="module">
-        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK } from '/firebase-config.js';
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, TEMP_SIGN_IN } from '/firebase-config.js';
 
         const card = document.getElementById('card');
         const stepPhone = document.getElementById('step-phone');
@@ -370,6 +378,29 @@
         // pass (kept on this screen until 6 AM) and then ended, so the person's own account isn't left open here.
         const STATION = new URLSearchParams(location.search).has('station');
         let endSignIn = null;   // signs out (set once Firebase has loaded)
+        // ?temp=1: only a SERVER LEAD or MANAGER; their sign-in is timed from here (firebase-config.js signOutDaily)
+        const TEMP = new URLSearchParams(location.search).has('temp');
+        async function openTemp(user) {
+            let json = null;
+            try {
+                json = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ idToken: await user.getIdToken() }),
+                }).then(r => r.json());
+            } catch (err) { console.error(err); }
+            const row = json && json.ok ? json.row || {} : null;
+            if (row && ['SERVER LEAD', 'MANAGER'].some(r => String(row[r]).toUpperCase() === 'TRUE')) {
+                localStorage.setItem(TEMP_SIGN_IN, String(Date.now()));
+                location.replace('/');
+                return false;
+            }
+            await endSignIn();
+            showStep(stepPhone);
+            setLoading(verifyBtn, false);
+            setMessage(stepPhone, phoneMsg, row || (json && json.error === 'not_found') ? 'Only server leads and managers can sign in on a station screen.' : 'Something went wrong. Please try again.');
+            return true;
+        }
         async function openStation(user) {
             let json = null;
             try {
@@ -461,6 +492,7 @@
         // (returns true when it stays on this page)
         async function goAfterSignIn(user) {
             if (STATION) return openStation(user);
+            if (TEMP) return openTemp(user);
             let isNew = false;
             if (API_URL) {
                 try {
@@ -511,7 +543,11 @@
 
             // Already signed in? Go straight back to the page they came from (or the home page).
             let leaving = false;
-            onAuthStateChanged(auth, async user => { if (user && !leaving) { leaving = true; if (await goAfterSignIn(user)) leaving = false; } });
+            onAuthStateChanged(auth, async user => {
+                // Signed out of a few minutes' sign-in (timed out, or Sign Out): the screen goes back to the Section Dashboard
+                if (!user && localStorage.getItem(TEMP_SIGN_IN)) { localStorage.removeItem(TEMP_SIGN_IN); location.replace('/station'); return; }
+                if (user && !leaving) { leaving = true; if (await goAfterSignIn(user)) leaving = false; }
+            });
 
             let verifier = null;
             let confirmation = null;

@@ -117,6 +117,9 @@
         @media (hover: hover) { .step-undo:hover { border-color: var(--gold); background: var(--raised); } }
         .steps-clear { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-radius: 12px; background: var(--panel); font-weight: 700; color: var(--muted); }
         .steps-clear svg { width: 18px; height: 18px; color: #4cc475; }
+        /* Between two upcoming cards: the time from one to the next */
+        .step-gap { align-self: center; margin: -4px 0; padding: 1px 10px; border-radius: 999px; background: var(--gold); color: #111;
+            font-family: 'Oswald', sans-serif; font-size: 0.75rem; letter-spacing: 0.5px; line-height: 1.5; text-transform: uppercase; }
         .completed { margin-top: 30px; }
         .completed-title { padding: 0 2px 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 1.2rem; color: var(--gold); }
 
@@ -327,6 +330,13 @@
                         nextStartMs: s.nextStart ? moment(day, s.nextStart) : 0 })) };
         }
 
+        // The upcoming cards, each with a small gold pill before the next one: the time between them ("25 min", "1 hr 10 min",
+        // "Same time")
+        function gapText(ms) {
+            const n = Math.round(ms / MIN);
+            return !n ? 'Same time' : (n >= 60 ? Math.floor(n / 60) + ' hr' + (n % 60 ? ' ' : '') : '') + (n % 60 ? (n % 60) + ' min' : '');
+        }
+        const withGaps = (list, now) => list.map((i, k) => (k ? '<li class="step-gap">' + gapText(i.at - list[k - 1].at) + '</li>' : '') + stepHtml(i, now)).join('');
         // --- The card ---
         // done: when it was done (ms; 0: not yet); auto: done on its own (nothing to undo)
         function stepHtml({ s, step, at, done, auto }, now) {
@@ -371,7 +381,7 @@
                 const order = (a, b) => (a.at - b.at) || ((a.s.auditorium || 0) - (b.s.auditorium || 0)) || (a.n - b.n);
                 const active = items.filter(i => !i.done).sort(order);
                 const done = items.filter(i => i.done).sort(order);
-                html = (active.length ? '<ul class="steps">' + active.map(i => stepHtml(i, now)).join('') + '</ul>'
+                html = (active.length ? '<ul class="steps">' + withGaps(active, now) + '</ul>'
                         : '<p class="steps-clear">' + CHECK + 'All done for today’s showings.</p>')
                     + (done.length ? '<div class="completed"><h3 class="completed-title">Completed</h3><ul class="steps">' + done.map(i => stepHtml(i, now)).join('') + '</ul></div>' : '');
             }

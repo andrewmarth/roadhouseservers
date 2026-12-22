@@ -34,6 +34,8 @@
         .st-pick button b { font-family: 'Oswald', sans-serif; font-size: 1.8rem; font-weight: 500; text-transform: uppercase; }
         .st-pick button span { color: var(--muted); }
         @media (hover: hover) { .st-pick button:hover { border-color: var(--gold); } }
+        /* A server lead or manager signs in for a few minutes (to edit floorplans), under the picker */
+        .st-login { grid-column: 1 / -1; justify-self: center; margin-top: 18px; text-decoration: none; }
         .st-lastcall { margin: 0; color: var(--muted); font-weight: 700; }
         .st-lastcall:empty { display: none; }
 
@@ -93,6 +95,9 @@
         .confirm-dialog .confirm-message { margin: -10px 0 14px; font-weight: bold; color: #ff5a5d; }
         .confirm-dialog .confirm-message:empty { display: none; }
         .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        /* Between two upcoming cards: the time from one to the next */
+        .step-gap { align-self: center; margin: -4px 0; padding: 1px 10px; border-radius: 999px; background: var(--gold); color: #111;
+            font-family: 'Oswald', sans-serif; font-size: 0.75rem; letter-spacing: 0.5px; line-height: 1.5; text-transform: uppercase; }
         .completed-title { margin: 14px 0 12px; font-family: 'Oswald', sans-serif; font-size: 1.2rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
     </style>
 </head>
@@ -102,7 +107,7 @@
             <img src="/icons/logo-white.png" alt="RoadHouse Cinemas" width="1077" height="439">
             <p class="st-section" id="section-name">Section Dashboard</p>
             <span class="st-clock" id="clock"></span>
-            <button type="button" class="st-switch" id="switch" hidden>Switch Section</button>
+            <button type="button" class="st-switch" id="switch" hidden>Switch</button>
         </div>
         <div id="view"><p class="st-message">Loading…</p></div>
     </div>
@@ -119,7 +124,15 @@
     </dialog>
 
     <script type="module">
-        import { API_URL } from '/firebase-config.js';
+        import { API_URL, firebaseConfig, FIREBASE_SDK, TEMP_SIGN_IN } from '/firebase-config.js';
+
+        // Back from a few minutes' sign-in (Login on the picker): that account is signed out here, if it still is in
+        if (localStorage.getItem(TEMP_SIGN_IN)) {
+            localStorage.removeItem(TEMP_SIGN_IN);
+            Promise.all([import(`${FIREBASE_SDK}/firebase-app.js`), import(`${FIREBASE_SDK}/firebase-auth.js`)])
+                .then(([{ initializeApp }, { getAuth, signOut }]) => signOut(getAuth(initializeApp(firebaseConfig))))
+                .catch(err => console.error(err));
+        }
 
         // --- Time: everything is Arizona time (MST all year, UTC-7). A day runs from 6 AM to 6 AM. ---
         const AZ_OFFSET = 7 * 3600e3;
@@ -213,11 +226,19 @@
                 + '<div class="step-who">' + who + '</div></div></li>';
         }
 
+        // The upcoming cards, each with a small gold pill before the next one: the time between them ("25 min", "1 hr 10 min",
+        // "Same time")
+        function gapText(ms) {
+            const n = Math.round(ms / MIN);
+            return !n ? 'Same time' : (n >= 60 ? Math.floor(n / 60) + ' hr' + (n % 60 ? ' ' : '') : '') + (n % 60 ? (n % 60) + ' min' : '');
+        }
+        const withGaps = (list, now) => list.map((i, k) => (k ? '<li class="step-gap">' + gapText(i.at - list[k - 1].at) + '</li>' : '') + stepHtml(i, now)).join('');
         // --- The screen: signed out, picking a section, or the section's cards ---
         const viewEl = document.getElementById('view');
         const sectionEl = document.getElementById('section-name');
         const switchBtn = document.getElementById('switch');
         let lastHtml = '';
+        let picking = false;   // Switch: the picker is up (the section stays saved until another is picked)
         const setView = html => { if (html !== lastHtml) { viewEl.innerHTML = html; lastHtml = html; } };
 
         function signedOut(text) {
@@ -233,14 +254,15 @@
             sectionEl.textContent = 'Section Dashboard';
             switchBtn.hidden = true;
             setView('<div class="st-pick"><h1>Which section is this screen for?</h1>'
-                + Object.entries(SECTIONS).map(([k, x]) => '<button type="button" data-section="' + k + '"><b>' + x.name + '</b><span>' + x.sub + '</span></button>').join('') + '</div>');
+                + Object.entries(SECTIONS).map(([k, x]) => '<button type="button" data-section="' + k + '"><b>' + x.name + '</b><span>' + x.sub + '</span></button>').join('')
+                + '<a class="btn st-login" href="/login?temp=1">Login</a></div>');
         }
         function render() {
             const now = Date.now();
             document.getElementById('clock').textContent = clock(now);
             if (!passOf()) { signedOut('Any server, server lead or manager signs in once a day. Their own account doesn’t stay signed in on this screen.'); return; }
             const key = sectionOf();
-            if (!key) { picker(); return; }
+            if (!key || picking) { picker(); return; }
             const sec = SECTIONS[key];
             sectionEl.innerHTML = escapeHtml(sec.name) + '<small>' + sec.sub + (state && state.lastCallMs !== null ? ' · Last call ' + clock(state.lastCallMs) : '') + '</small>';
             switchBtn.hidden = false;
@@ -251,7 +273,7 @@
             const order = (a, b) => (a.at - b.at) || ((a.s.auditorium || 0) - (b.s.auditorium || 0)) || (a.n - b.n);
             const active = items.filter(i => !i.done).sort(order), done = items.filter(i => i.done).sort(order);
             setView('<div class="st-list">' + (!items.length ? '<p class="steps-clear">No showings in ' + escapeHtml(sec.name) + ' today.</p>'
-                : (active.length ? '<ul class="steps">' + active.map(i => stepHtml(i, now)).join('') + '</ul>' : '<p class="steps-clear">' + CHECK + 'All cleared for today’s showings.</p>')
+                : (active.length ? '<ul class="steps">' + withGaps(active, now) + '</ul>' : '<p class="steps-clear">' + CHECK + 'All cleared for today’s showings.</p>')
                 + (done.length ? '<h2 class="completed-title">Completed</h2><ul class="steps">' + done.map(i => stepHtml(i, now)).join('') + '</ul>' : '')) + '</div>');
         }
 
@@ -277,7 +299,7 @@
 
         viewEl.addEventListener('click', ev => {
             const b = ev.target.closest('[data-section]');
-            if (b) { localStorage.setItem('rhStationSection', b.dataset.section); render(); return; }
+            if (b) { localStorage.setItem('rhStationSection', b.dataset.section); picking = false; render(); return; }
             const c = ev.target.closest('.step-btn, .step-undo');
             if (c) openConfirm(c.dataset.show, c.dataset.step, c.classList.contains('step-undo'));
         });
@@ -328,7 +350,7 @@
             }
         });
         confirmBox.addEventListener('close', () => { if (!confirmBox.open) pending = null; });
-        switchBtn.addEventListener('click', () => { localStorage.removeItem('rhStationSection'); render(); });
+        switchBtn.addEventListener('click', () => { picking = true; render(); });
 
         render();
         refresh();
