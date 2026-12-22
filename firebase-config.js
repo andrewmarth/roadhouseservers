@@ -27,6 +27,18 @@ export function phoneToId(phoneNumber) {
 // Firebase SDK (pinned version, loaded from Google)
 export const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
+// Live updates (Server and Section Dashboards): onChange() each time today's schedule changes. It listens to
+// roadhouseLive/<day> (only when it last changed; the one record browsers may read), so it costs one read when it starts
+// and one per change. onError(): it stopped (the page then checks now and then instead). Returns the stop function.
+export async function listenLive(day, onChange, onError) {
+    const [{ initializeApp, getApps }, { getFirestore, doc, onSnapshot }] = await Promise.all([
+        import(`${FIREBASE_SDK}/firebase-app.js`), import(`${FIREBASE_SDK}/firebase-firestore.js`)]);
+    let first = true;   // (the first answer is how it is now: the page already has that)
+    return onSnapshot(doc(getFirestore(getApps()[0] || initializeApp(firebaseConfig)), 'roadhouseLive', day),
+        () => { if (first) first = false; else onChange(); },
+        err => { console.error(err); onError(); });
+}
+
 // Everyone is signed out when a new show day starts (6 AM to 6 AM Arizona time, MST all year).
 // Goes by when THIS device signed in (the ID token's auth_time), not the account's last sign-in, which signing in on
 // another device moves to today. Checked when called, every 30 seconds and when the screen wakes.

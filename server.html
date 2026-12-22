@@ -229,7 +229,7 @@
 
 
     <script type="module">
-        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily } from '/firebase-config.js';
+        import { firebaseConfig, isConfigured, API_URL, FIREBASE_SDK, signOutDaily, listenLive } from '/firebase-config.js';
 
         // --- Time: everything is Arizona time (MST all year, UTC-7). A day runs from 6 AM to 6 AM: this page shows the
         // current day's assignments, and at 6 AM everyone is signed out (the next day's come up on signing back in). ---
@@ -446,8 +446,9 @@
         // (the close event comes a moment later, so it's skipped when the box has already been opened again)
         confirmBox.addEventListener('close', () => { if (!confirmBox.open) pending = null; });
 
-        // --- Keeping it current: the boxes are checked every few seconds; at 6 AM everyone is signed out. Coming back to the app
-        // reloads today's list (it may have changed on another device). ---
+        // --- Keeping it current: the boxes are checked every few seconds; at 6 AM everyone is signed out. Today's list is
+        // fetched again whenever the schedule changes (listenLive; if that stops working, every 30 seconds) and when coming
+        // back to the app. ---
         async function refresh() {
             try {
                 const json = await api({ action: 'roadhouseAssignments' });
@@ -479,6 +480,8 @@
                     apply(json);
                     render();
                     setInterval(tick, 5000);
+                    const poll = () => setInterval(refresh, 30000);
+                    listenLive(state.day, refresh, poll).catch(err => { console.error(err); poll(); });
                 } else if (json.error === 'not_found') location.replace('/login');
                 else if (json.error === 'not_allowed') showMessage('This page isn’t available for your account.');
                 else throw new Error(json.error || 'Request failed');

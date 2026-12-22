@@ -124,7 +124,7 @@
     </dialog>
 
     <script type="module">
-        import { API_URL, firebaseConfig, FIREBASE_SDK, TEMP_SIGN_IN } from '/firebase-config.js';
+        import { API_URL, firebaseConfig, FIREBASE_SDK, TEMP_SIGN_IN, listenLive } from '/firebase-config.js';
 
         // Back from a few minutes' sign-in (Login on the picker): that account is signed out here, if it still is in
         if (localStorage.getItem(TEMP_SIGN_IN)) {
@@ -286,13 +286,23 @@
         }
         const post = body => fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(r => r.json());
 
-        // Today's schedule (every server's cards), every 15 seconds; the colors are checked every 5
+        // Today's schedule (every server's cards): fetched again whenever it changes (listenLive, on that day; if that stops
+        // working, every 15 seconds). The colors and the pass's 6 AM end are checked every 5 seconds.
+        let liveDay = '', stopLive = null, pollTimer = null;
+        const poll = () => { liveDay = ''; if (!pollTimer) pollTimer = setInterval(refresh, 15000); };
+        function keepLive(day) {
+            if (day === liveDay || pollTimer) return;
+            if (stopLive) stopLive();
+            stopLive = null;
+            liveDay = day;
+            listenLive(day, refresh, poll).then(stop => { if (liveDay === day) stopLive = stop; else stop(); }).catch(err => { console.error(err); poll(); });
+        }
         async function refresh() {
             const p = passOf();
             if (!p || !API_URL) { render(); return; }
             try {
                 const json = await post({ action: 'roadhouseStation', pass: p.pass });
-                if (json.ok) apply(json);
+                if (json.ok) { apply(json); keepLive(json.day); }
                 else if (json.error === 'station_expired') { signedOut('This screen’s sign-in ended at 6 AM. Any server, server lead or manager signs in again for today.'); return; }
             } catch (err) { console.error(err); }   // (offline: the last copy stays up, tried again next time)
             render();
@@ -354,7 +364,6 @@
         render();
         refresh();
         setInterval(render, 5000);
-        setInterval(refresh, 15000);
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
     </script>
 </body>
