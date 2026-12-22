@@ -93,6 +93,18 @@
         .station-card svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--gold); }
         @media (hover: hover) { .station-card:hover { border-color: var(--gold); } }
 
+        /* The Section Dashboard sign-in: gold in place of red, and a banner saying it isn't their account */
+        .station-banner { display: none; }
+        .is-station { --red: var(--gold); --red-bright: #d9a35c; }
+        .is-station .btn { color: #111; }
+        .is-station .card { border-top-width: 6px; }
+        .is-station .station-banner { display: flex; align-items: center; gap: 12px; margin: -6px 0 22px; padding: 12px 14px; border-radius: 10px;
+            background: var(--gold); color: #111; text-align: left; }
+        .is-station .station-banner svg { flex: 0 0 auto; width: 28px; height: 28px; }
+        .is-station .station-banner > span { display: grid; line-height: 1.2; }
+        .is-station .station-banner b { font-family: 'Oswald', sans-serif; font-weight: 500; font-size: 1.1rem; letter-spacing: 1px; text-transform: uppercase; }
+        .is-station .station-banner > span > span { font-weight: 700; font-size: 0.9rem; }
+
         .eyebrow { display: block; font-family: 'Oswald', sans-serif; font-size: 0.95rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 6px; }
 
         .card h1 { font-size: 2.4rem; line-height: 1.05; margin-bottom: 8px; }
@@ -239,6 +251,11 @@
         <div class="top-logo"><img src="/icons/logo-white.png" alt="RoadHouse Cinemas" width="1077" height="439"></div>
 
         <main class="card" id="card">
+            <!-- (only in the Section Dashboard sign-in) -->
+            <div class="station-banner" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+                <span><b>Server station screen</b><span>Not your account</span></span>
+            </div>
             <span class="eyebrow">Servers</span>
 
             <!-- Step 1: phone number -->
@@ -311,6 +328,20 @@
             <span><span class="station-eyebrow">Server station screen</span><span class="station-title">Open a Section Dashboard</span></span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </a>
+        <script>
+            // The Section Dashboard sign-in (?station=1) looks set apart (gold, with a banner) so no one mistakes it for signing in to their account.
+            // (set here, before the page shows, so it never flashes the regular look)
+            if (new URLSearchParams(location.search).has('station')) {
+                document.body.classList.add('is-station');
+                document.querySelector('#card .eyebrow').textContent = 'Section Dashboard';
+                document.querySelector('#step-phone h1').textContent = 'Open the Station';
+                document.querySelector('#step-phone .lead').textContent = 'Sign in once to open the Section Dashboard on this screen. Your own account won’t stay signed in here: the screen keeps only the dashboard, until 6 AM.';
+                const back = document.getElementById('station-card');
+                back.href = '/login';
+                back.querySelector('.station-eyebrow').textContent = 'Not a server station?';
+                back.querySelector('.station-title').textContent = 'Sign in to your own account';
+            }
+        </script>
 
         <div id="recaptcha-container"></div>
 
@@ -339,14 +370,6 @@
         // pass (kept on this screen until 6 AM) and then ended, so the person's own account isn't left open here.
         const STATION = new URLSearchParams(location.search).has('station');
         let endSignIn = null;   // signs out (set once Firebase has loaded)
-        if (STATION) {
-            card.querySelector('.eyebrow').textContent = 'Section Dashboard';
-            stepPhone.querySelector('.lead').textContent = 'Sign in once to open the Section Dashboard on this screen. Your own account won’t stay signed in here: the screen keeps only the dashboard, until 6 AM.';
-            const back = document.getElementById('station-card');
-            back.href = '/login';
-            back.querySelector('.station-eyebrow').textContent = 'Not a server station?';
-            back.querySelector('.station-title').textContent = 'Sign in to your own account';
-        }
         async function openStation(user) {
             let json = null;
             try {

@@ -38,7 +38,9 @@
         .st-lastcall:empty { display: none; }
 
         /* --- Each card, as on the Server Dashboard: gray (not yet), green (now), yellow (late), red (very late), gray once cleared --- */
-        .steps { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+        /* One column, as wide as the Server Dashboard's */
+        .st-list { width: 100%; max-width: 720px; margin: 0 auto; }
+        .steps { list-style: none; display: flex; flex-direction: column; gap: 12px; }
         .step {
             --bg: var(--panel); --line: var(--line-strong); --ink: var(--text); --strong: var(--muted);
             display: flex; gap: 14px; padding: 16px 18px 16px 16px; border: 1px solid var(--line); border-left-width: 6px; border-radius: 12px;
@@ -70,6 +72,27 @@
         .step-who .is-none { font-weight: 700; color: var(--strong); }
         .steps-clear { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-radius: 12px; background: var(--panel); font-weight: 700; color: var(--muted); }
         .steps-clear svg { width: 18px; height: 18px; color: #4cc475; }
+        /* A showing with no servers is cleared here, as on the Server Dashboard (confirm first; Undo under Completed) */
+        .step-btn { align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin-top: 12px; padding: 10px 20px;
+            border: none; border-radius: 999px; background: var(--strong); color: #0c0d0e; font-family: 'Oswald', sans-serif; font-size: 1.05rem; letter-spacing: 0.5px;
+            text-transform: uppercase; text-align: center; cursor: pointer; transition: transform 0.2s ease, filter 0.2s ease; }
+        .step-btn svg { flex: 0 0 auto; width: 18px; height: 18px; }
+        @media (hover: hover) { .step-btn:hover { transform: translateY(-2px); filter: brightness(1.1); } }
+        .step-done-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+        .step-done-row .step-wait { margin-top: 0; }
+        .step-undo { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px 6px 13px; border: 1px solid var(--line-strong); border-radius: 999px;
+            background: transparent; color: var(--text); font-family: 'Oswald', sans-serif; font-size: 0.9rem; letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+            transition: background-color 0.2s ease, border-color 0.2s ease; }
+        .step-undo svg { width: 15px; height: 15px; }
+        @media (hover: hover) { .step-undo:hover { border-color: var(--gold); background: var(--raised); } }
+        .confirm-dialog { margin: auto; width: calc(100% - 40px); max-width: 440px; padding: 26px 26px 22px 26px; border: 1px solid var(--line); border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); background: var(--panel); color: var(--text); }
+        .confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+        .confirm-dialog h2 { font-family: 'Oswald', sans-serif; font-weight: 500; text-transform: uppercase; font-size: 1.8rem; line-height: 1.1; margin-bottom: 8px; }
+        .confirm-dialog p { color: var(--muted); font-size: 0.95rem; margin-bottom: 22px; }
+        .confirm-dialog .confirm-message { margin: -10px 0 14px; font-weight: bold; color: #ff5a5d; }
+        .confirm-dialog .confirm-message:empty { display: none; }
+        .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
         .completed-title { margin: 14px 0 12px; font-family: 'Oswald', sans-serif; font-size: 1.2rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
     </style>
 </head>
@@ -83,6 +106,17 @@
         </div>
         <div id="view"><p class="st-message">Loading…</p></div>
     </div>
+
+    <!-- Before a showing with no servers is cleared here (or undone) -->
+    <dialog class="confirm-dialog" id="step-confirm" aria-labelledby="step-confirm-title" aria-describedby="step-confirm-text">
+        <h2 id="step-confirm-title">Has everyone been greeted?</h2>
+        <p id="step-confirm-text"></p>
+        <p class="confirm-message" role="alert"></p>
+        <div class="confirm-actions">
+            <button type="button" class="btn btn-secondary" id="step-cancel">Cancel</button>
+            <button type="button" class="btn" id="step-ok"><span class="btn-spinner" aria-hidden="true"></span><span id="step-ok-text">Confirm</span></button>
+        </div>
+    </dialog>
 
     <script type="module">
         import { API_URL } from '/firebase-config.js';
@@ -104,6 +138,7 @@
         const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
         const CHECK = icon('<path d="M20 6 9 17l-5-5"/>');
+        const UNDO = icon('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
         const BELL = icon('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
 
         // The sections: which auditoriums each one's screen shows (restroom checks show on every section)
@@ -125,37 +160,42 @@
         const OPEN = { key: 'open', name: 'Theater Open', icon: icon('<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/>'),
             at: s => s.startMs - 30 * MIN, turns: s => [s.startMs - 30 * MIN, NEVER, NEVER], autoDone: s => s.startMs + 15 * MIN,
             note: s => (pastLastCall(s) ? 'Tell guests about last call at ' + clock(state.lastCallMs) : ''),
-            waiting: ms => 'Theater opens in ' + duration(ms) };
+            waiting: ms => 'Theater opens in ' + duration(ms), button: 'Everyone has been greeted', confirm: 'Has everyone been greeted?' };
         const DROP = { key: 'drop', name: 'Drop', icon: icon('<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>'),
             at: s => (dropsAtLastCall(s) ? state.lastCallMs : s.outMs - 30 * MIN),
             turns: s => (dropsAtLastCall(s) ? [0, 10, 20].map(n => state.lastCallMs + n * MIN) : [s.outMs - 40 * MIN, s.outMs - 30 * MIN, s.outMs - 20 * MIN]),
-            waiting: ms => 'Drop in ' + duration(ms) };
+            waiting: ms => 'Drop in ' + duration(ms), button: 'Theater has been dropped', confirm: 'Has the theater been dropped?' };
         // Pick Up: 5 minutes after the listed end, or 1 minute before the next showing's Theater Open in the same auditorium
         const pickupAt = s => Math.min(s.endMs + 5 * MIN, ...state.shows
             .filter(x => x.kind === 'show' && x.auditorium === s.auditorium && x.startMs > s.startMs).map(x => OPEN.at(x) - MIN));
         const PICKUP = { key: 'pickup', name: 'Pick Up', icon: icon('<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'),
-            at: s => pickupAt(s), turns: s => [0, 5, 15].map(n => pickupAt(s) + n * MIN), waiting: ms => 'Pickup checks in ' + duration(ms) };
+            at: s => pickupAt(s), turns: s => [0, 5, 15].map(n => pickupAt(s) + n * MIN), waiting: ms => 'Pickup checks in ' + duration(ms),
+            button: 'Checks have been picked up', confirm: 'Have the checks been picked up?' };
         const RESET = { ...PICKUP, name: 'Reset Theater', icon: icon('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
-            turns: s => [pickupAt(s), NEVER, NEVER], waiting: ms => 'Reset theater in ' + duration(ms) };
+            turns: s => [pickupAt(s), NEVER, NEVER], waiting: ms => 'Reset theater in ' + duration(ms), button: 'Theater has been reset', confirm: 'Has the theater been reset?' };
         const RESTROOM = { key: 'check', name: 'Restroom Check', icon: icon('<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>'),
             at: s => s.atMs, turns: s => [0, 10, 20].map(n => s.atMs + n * MIN), waiting: ms => 'Restroom check in ' + duration(ms) };
         const stepsOf = s => (s.kind === 'restroom' ? [RESTROOM] : [OPEN, DROP, s.last ? RESET : PICKUP]);
         const STATE_TEXT = { gray: 'Coming up', green: 'Now', yellow: 'Running late', red: 'Late', done: 'Cleared' };
 
         // One card for the whole section: who has cleared it on their dashboard and who hasn't. It's cleared once every
-        // server on it has (a Theater Open also clears itself 15 minutes after the start, as it does for them).
-        // A showing with no servers yet never clears.
+        // server on it has. A Theater Open clears itself 15 minutes after the start, as it does for them, servers or not.
+        // A showing with no servers is cleared here (here: true), with a button like theirs.
         function itemOf(s, step, n, now) {
             const people = s.kind === 'restroom' ? (s.name ? [{ name: s.name, done: s.done }] : []) : s.assignments;
+            const here = s.kind === 'show' && !people.length;
             const auto = !!step.autoDone && now >= step.autoDone(s);
             const cleared = people.filter(p => auto || p.done[step.key]), yet = people.filter(p => !auto && !p.done[step.key]);
-            const doneAt = people.length && !yet.length ? (auto ? step.autoDone(s) : Math.max(...people.map(p => Date.parse(p.done[step.key])))) : 0;
-            return { s, step, n, at: step.at(s), people, cleared, yet, done: doneAt, auto };
+            const doneAt = auto ? step.autoDone(s)
+                : here ? (s.done[step.key] ? Date.parse(s.done[step.key]) : 0)
+                : people.length && !yet.length ? Math.max(...people.map(p => Date.parse(p.done[step.key]))) : 0;
+            return { s, step, n, at: step.at(s), people, cleared, yet, done: doneAt, auto, here };
         }
-        function stepHtml({ s, step, at, people, cleared, yet, done, auto }, now) {
+        function stepHtml({ s, step, at, people, cleared, yet, done, auto, here }, now) {
             const [green, yellow, red] = step.turns(s);
             const color = done ? 'done' : now < green ? 'gray' : now < yellow ? 'green' : now < red ? 'yellow' : 'red';
             const names = list => list.map(p => escapeHtml(p.name)).join(', ');
+            const data = ' data-show="' + escapeHtml(s.id) + '" data-step="' + step.key + '"';
             const note = !done && step.note ? step.note(s) : '';
             const who = !people.length ? '<p class="is-none">No servers assigned</p>'
                 : (yet.length ? '<p class="is-yet"><b>Not yet:</b> ' + names(yet) + '</p>' : '')
@@ -167,7 +207,9 @@
                 + (s.kind === 'restroom' ? '' : '<span class="step-show">' + (s.title ? escapeHtml(s.title) + ' · ' : 'Movie ') + clock(s.startMs) + ' – ' + clock(s.endMs) + '</span>')
                 + (note ? '<p class="step-warn">' + BELL + escapeHtml(note) + '</p>' : '')
                 + (!done && color === 'gray' ? '<p class="step-wait">' + step.waiting(at - now) + '</p>' : '')
-                + (done ? '<p class="step-wait">' + (auto ? 'Cleared automatically at ' : 'Cleared at ') + clock(done) + '</p>' : '')
+                + (!done && color !== 'gray' && here ? '<button type="button" class="step-btn"' + data + '>' + CHECK + step.button + '</button>' : '')
+                + (!done ? '' : '<div class="step-done-row"><p class="step-wait">' + (auto ? 'Cleared automatically at ' : here ? 'Cleared here at ' : 'Cleared at ') + clock(done) + '</p>'
+                    + (here && !auto ? '<button type="button" class="step-undo"' + data + ' aria-label="Undo ' + escapeHtml(step.name + ', Auditorium ' + s.auditorium) + '">' + UNDO + 'Undo</button>' : '') + '</div>')
                 + '<div class="step-who">' + who + '</div></div></li>';
         }
 
@@ -208,34 +250,84 @@
                 .forEach(s => stepsOf(s).forEach((step, n) => items.push(itemOf(s, step, n, now))));
             const order = (a, b) => (a.at - b.at) || ((a.s.auditorium || 0) - (b.s.auditorium || 0)) || (a.n - b.n);
             const active = items.filter(i => !i.done).sort(order), done = items.filter(i => i.done).sort(order);
-            setView(!items.length ? '<p class="steps-clear">No showings in ' + escapeHtml(sec.name) + ' today.</p>'
+            setView('<div class="st-list">' + (!items.length ? '<p class="steps-clear">No showings in ' + escapeHtml(sec.name) + ' today.</p>'
                 : (active.length ? '<ul class="steps">' + active.map(i => stepHtml(i, now)).join('') + '</ul>' : '<p class="steps-clear">' + CHECK + 'All cleared for today’s showings.</p>')
-                + (done.length ? '<h2 class="completed-title">Completed</h2><ul class="steps">' + done.map(i => stepHtml(i, now)).join('') + '</ul>' : ''));
+                + (done.length ? '<h2 class="completed-title">Completed</h2><ul class="steps">' + done.map(i => stepHtml(i, now)).join('') + '</ul>' : '')) + '</div>');
         }
+
+        function apply(json) {
+            const day = json.day;
+            state = { day, lastCallMs: json.lastCall ? moment(day, json.lastCall) : null,
+                shows: json.shows.map(s => (s.kind === 'restroom' ? { ...s, atMs: moment(day, s.time) }
+                    : { ...s, startMs: moment(day, s.start), endMs: moment(day, s.end), outMs: moment(day, s.end) - (s.early || 0) * MIN })) };
+        }
+        const post = body => fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(r => r.json());
 
         // Today's schedule (every server's cards), every 15 seconds; the colors are checked every 5
         async function refresh() {
             const p = passOf();
             if (!p || !API_URL) { render(); return; }
             try {
-                const json = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'roadhouseStation', pass: p.pass }) }).then(r => r.json());
-                if (json.ok) {
-                    const day = json.day;
-                    state = { day, lastCallMs: json.lastCall ? moment(day, json.lastCall) : null,
-                        shows: json.shows.map(s => (s.kind === 'restroom' ? { ...s, atMs: moment(day, s.time) }
-                            : { ...s, startMs: moment(day, s.start), endMs: moment(day, s.end), outMs: moment(day, s.end) - (s.early || 0) * MIN })) };
-                } else if (json.error === 'station_expired') { signedOut('This screen’s sign-in ended at 6 AM. Any server, server lead or manager signs in again for today.'); return; }
+                const json = await post({ action: 'roadhouseStation', pass: p.pass });
+                if (json.ok) apply(json);
+                else if (json.error === 'station_expired') { signedOut('This screen’s sign-in ended at 6 AM. Any server, server lead or manager signs in again for today.'); return; }
             } catch (err) { console.error(err); }   // (offline: the last copy stays up, tried again next time)
             render();
         }
 
         viewEl.addEventListener('click', ev => {
             const b = ev.target.closest('[data-section]');
-            if (!b) return;
-            localStorage.setItem('rhStationSection', b.dataset.section);
-            render();
+            if (b) { localStorage.setItem('rhStationSection', b.dataset.section); render(); return; }
+            const c = ev.target.closest('.step-btn, .step-undo');
+            if (c) openConfirm(c.dataset.show, c.dataset.step, c.classList.contains('step-undo'));
         });
+
+        // --- Clearing a showing with no servers (or Undo): confirm first, as on the Server Dashboard ---
+        const confirmBox = document.getElementById('step-confirm');
+        const confirmOk = document.getElementById('step-ok');
+        const confirmMessage = confirmBox.querySelector('.confirm-message');
+        const ERRORS = {
+            has_servers: 'Servers were just assigned to this showing, so they clear it on their own dashboards.',
+            not_found: 'This showing was changed or removed.',
+        };
+        let pending = null;
+        function openConfirm(showId, key, undo) {
+            const s = state && state.shows.find(x => x.id === showId);
+            const step = s && stepsOf(s).find(x => x.key === key);
+            if (!step) return;
+            pending = { showId, key, undo };
+            document.getElementById('step-confirm-title').textContent = undo ? 'Undo ' + step.name + '?' : step.confirm;
+            document.getElementById('step-confirm-text').textContent = 'Auditorium ' + s.auditorium + '. '
+                + (undo ? step.name + ' moves back to the list and is no longer marked done.' : step.name + ' moves to Completed.');
+            document.getElementById('step-ok-text').textContent = undo ? 'Undo' : 'Confirm';
+            confirmMessage.textContent = '';
+            confirmOk.disabled = false;
+            confirmOk.classList.remove('is-loading');
+            confirmBox.showModal();
+        }
+        document.getElementById('step-cancel').addEventListener('click', () => confirmBox.close());
+        confirmOk.addEventListener('click', async () => {
+            const p = passOf();
+            if (!pending || !p) { confirmBox.close(); render(); return; }
+            confirmOk.disabled = true;
+            confirmOk.classList.add('is-loading');
+            confirmMessage.textContent = '';
+            try {
+                const json = await post({ action: pending.undo ? 'undoRoadhouseStation' : 'completeRoadhouseStation', pass: p.pass, showId: pending.showId, step: pending.key });
+                if (json.error === 'station_expired') { confirmBox.close(); signedOut('This screen’s sign-in ended at 6 AM. Any server, server lead or manager signs in again for today.'); return; }
+                if (!json.ok) { confirmMessage.textContent = ERRORS[json.error] || 'Something went wrong. Please try again.'; refresh(); return; }
+                apply(json);
+                confirmBox.close();
+                render();
+            } catch (err) {
+                console.error(err);
+                confirmMessage.textContent = 'Something went wrong. Please try again.';
+            } finally {
+                confirmOk.disabled = false;
+                confirmOk.classList.remove('is-loading');
+            }
+        });
+        confirmBox.addEventListener('close', () => { if (!confirmBox.open) pending = null; });
         switchBtn.addEventListener('click', () => { localStorage.removeItem('rhStationSection'); render(); });
 
         render();
